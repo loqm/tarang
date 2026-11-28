@@ -10,7 +10,7 @@ Two questions, from first principles:
        eta_y(W) = |integral psi G dy|^2 / (integral |psi|^2 dy * integral |G|^2 dy)
 
    so the 3D efficiency is about eta_2D * eta_y. psi comes from the effective-index method:
-   the film (Si3N4 on the BOX, the top cladding above) gives the slab index n_slab; the
+   the film (the core film on the BOX, the top cladding above) gives the slab index n_slab; the
    lateral profile is the fundamental mode of a slab of index n_slab and width W in the
    cladding (E across the width is normal to the side walls: TM-like boundary condition).
    Too narrow cuts the Gaussian, too wide spreads psi; the optimum is near W = 2.7 w0.

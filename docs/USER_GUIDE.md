@@ -155,7 +155,7 @@ keys = ["stack.core_height_um"]   # settings that hold measured values
 
 ## 3. Step 1: what to design
 
-<p align="center"><img src="assets/gui/01_start.png" alt="Step 1: the two choices with drawings (ring or test waveguides; grating or edge couplers), the lensed fibre, then wavelength, film, BOX, materials and the loss preset with its paper." width="100%"></p>
+<p align="center"><img src="assets/gui/01_start.png" alt="Step 1: the two choices with drawings (ring or test waveguides; grating or edge couplers), the lensed fibre, then wavelength, film, BOX, materials and the loss preset with its paper (sections 4 and 5 as of v0.2.0: below)." width="100%"></p>
 
 1. **What is the chip for?**
    - **Ring resonator for frequency combs** (`comb_ring`): a ring with its bus waveguide
@@ -181,8 +181,14 @@ keys = ["stack.core_height_um"]   # settings that hold measured values
    - **Design wavelength** (the pump, e.g. 1.550 µm).
    - **Film thickness in µm (0.7 for 700 nm).** Leave it empty to map several heights.
    - **BOX thickness in µm.**
-   - **Core and cladding materials.** These are keys of the material database
-     (`si3n4`, `sio2`, `air`, ...); [README, Materials](../Readme.md#materials) lists them.
+   - **Core, BOX and top-cladding materials.** Each is picked from the material registry
+     (Si₃N₄, Ta₂O₅, GaP, Al₀.₂Ga₀.₈As, Si, SiO₂, air, ...). Under each pick a line gives its
+     index at the design wavelength, its Kerr index n₂ and its transparency window, and warns
+     when the wavelength lies outside that window. **other** takes any key of
+     `tarang/media/media.json` or the path of your own CSV (wavelength in µm, n, k); its n₂
+     and dn/dT then come from your settings. [README, Materials](../Readme.md#materials)
+     lists the sources.
+   - **Top-cladding thickness**, for a cladding other than air.
    - **Propagation loss to start from.** The losses are not computed: they depend on your
      process. Each preset is taken from a paper, shown next to it in the list and in full
      below it. Your measured values replace them later (Ring or Test-waveguides step).
@@ -196,6 +202,24 @@ keys = ["stack.core_height_um"]   # settings that hold measured values
 How each total is split between scattering and absorption is assumed, since the papers
 give only the total. For an air-clad, fully etched film, `typical_ebl` is the realistic
 start: the sidewalls are bare, and scattering is larger than in the oxide-clad papers.
+
+5. **Cross-section shape.** How the core is etched and what it stands on, drawn live on
+   the right as you change it (at the fixed film thickness, or the middle of the map's
+   ranges until the map has chosen):
+   - **Strip** (fully etched): the plain core on a flat BOX.
+   - **Rib:** a partial etch leaves a slab of core material across the chip; give its
+     thickness.
+   - **Strip on a slab of core material** (finite width): the slab is as wide as you set,
+     centred under the core.
+   - **Strip on a BOX pedestal:** the BOX is etched beside the core (an oxide window, as in
+     a released or air-clad platform) to the depth you set, optionally reaching back under
+     each core edge (the undercut), with the pedestal in the BOX material or another one.
+   A shape that cannot be built (an undercut wider than half the core, a slab thicker than
+   the film, a recess deeper than the BOX) is shown in red, and **Save and continue** waits
+   until it is fixed. The shape enters every mode solve and every 3D cloud run that holds
+   the waveguide; see [Cross-section](#cross-section).
+
+<p align="center"><img src="assets/gui/01b_materials_shape.png" alt="Step 1, sections 4 and 5 (v0.2.0): core, BOX and top cladding picked from the material registry with their index and Kerr index at the design wavelength; the loss preset; the cross-section shape (strip, rib, strip on a slab, strip on a BOX pedestal) with a live drawing of the stack." width="55%"></p>
 
 **Save and continue** checks the values and opens step 2. A value that cannot be right is
 refused with the value meant (see [Units](#7-units-and-common-mistakes)).
@@ -643,7 +667,12 @@ have measured your walls (SEM cross-section), the row at that angle is the desig
   period changed at the same fill factor. They bracket the lithography bias and the
   unknowns of the simulation: measure them all and keep the best. The step lists each
   variant's tooth, trench and period with its expected peak shift (`grating_variants.csv`;
-  period: λ ΔΛ/Λ; tooth bias: from the checks stage's tooth-width runs).
+  period: λ ΔΛ/Λ; tooth bias: from the checks stage's tooth-width runs). An apodised
+  grating has no single tooth or period: its rows (`kind = apodised`) give the bias, the
+  period offset and the scale factor of every position, and
+  `grating_variants_apodised.csv` lists every tooth of every variant (start, length, trench
+  after it) exactly as the GDS draws it. A variant that would close a trench stops the
+  step with a message.
 - **Path B:** the cutback spirals of the exact lengths and the straight reference. For edge
   coupling, the waveguides run facet to facet across the chip, with the chip outline and
   dicing lanes on their own (unetched) layers.
@@ -723,25 +752,57 @@ next run picks it up.
 | `design.toml` | every setting, with its explanation; rerun exactly with `python -m tarang.design --config design.toml --yes` |
 | `report.md` | every result with how it was obtained, the assumed values with their sources, known limits |
 | `figures/`, `tables/` | every figure (PNG and PDF) and table (CSV); next to each figure its plotted numbers (`<name>_data.csv`, maps in `<name>_data.npz`) and its labels, versions and settings (`<name>_meta.json`) |
-| `figures_paper/` | journal-sized copies of the figures, when `run.figure_style = "paper"` (below) |
+| `figures_paper/`, `figures_custom/`, `figures_slides/` | the figures in another style (below) |
 | `layout/` | `design.gds`, `parameters.json`, `spirals.csv`, `chip.json` |
 | `lle/` | comb-simulation inputs (Path A) |
 | `benchmark_pack/` | everything another solver needs to repeat the design (below) |
 | `cloud/` | the Tidy3D results, each with `simulation.json` and `task.json` (link) |
 
-**Figures for a paper.** Every figure comes with its numbers, so it can be redrawn in any
-plotting program. `<name>_data.csv` has one row per plotted point: `panel` (0, 1, … left to
-right, top to bottom), `series` (the legend name), `kind` (line, points, bars, errorbar,
-hline, vline), `x`, `y`, `z` (the colour value of coloured points), `lo` and `hi` (error-bar
-ends). The axis labels and units are in `<name>_meta.json`. For journal-sized figures (3.4 in
-wide for one column of panels, 7 in otherwise; text 6–8 pt by role; panel letters (a), (b),
-…; long titles and notes moved to the caption in the JSON under those letters; legends kept
-off the data), set
-`run.figure_style = "paper"` and run the steps again with `--redo`. Every cloud simulation
-is read from its saved results, so this costs nothing as long as no other setting changed
-(a design made before Phase 15A keeps `snap_grid = false` by itself, so its cross-section
-and everything built on it stay the same). The copies go to `figures_paper/`, and
-`figures/` stays as it was.
+**Figures for a paper, a talk, or another journal.** Every figure comes with its numbers,
+so it can be redrawn in any plotting program. `<name>_data.csv` has one row per plotted
+point: `panel` (0, 1, … left to right, top to bottom), `series` (the legend name), `kind`
+(line, points, bars, errorbar, hline, vline), `x`, `y`, `z` (the colour value of coloured
+points), `lo` and `hi` (error-bar ends). The axis labels and units are in
+`<name>_meta.json`.
+
+Each figure is drawn in one of four styles (`run.figure_style`):
+
+| Style | What it does | Folder |
+|---|---|---|
+| `screen` | as drawn, for the GUI and the report | `figures/` |
+| `paper` | IEEE column widths, 3.5 in for one column of panels and 7.16 in otherwise; text 7–9 pt by role; panel letters (a), (b), …; long titles and notes moved to the caption in the JSON under those letters; legends kept off the data; lines whose colours would print as the same grey drawn with different dashes, legend entries included | `figures_paper/` |
+| `custom` | the paper rules at your journal's widths (`run.figure_widths_in = [one column, two columns]`, inches) | `figures_custom/` |
+| `slides` | 6 in for one column of panels and 12 in otherwise (a 16:9 slide is 13.3 in wide), text 13–18 pt, thick lines, titles kept on the panels | `figures_slides/` |
+
+The screen figure is always written too, so the GUI and the report show every run.
+
+**Another style later, without running anything.** From v0.2.0, every figure is also kept
+as drawn (`<name>_fig.pickle`, beside the screen figure). In the GUI, pick a **Figure
+style** above any step's figures (or under **All results → Figures**) and click **Redraw**:
+every kept figure of the design is drawn again in that style, with the same numbers, in
+seconds and for free. The choice is saved in `design.toml`, so the next runs and the report
+use it as well. From a terminal:
+
+```bash
+python -m tarang.figures restyle design_runs/<name> --style paper
+python -m tarang.figures restyle design_runs/<name> --style custom --widths 3.3 6.9
+python -m tarang.figures restyle design_runs/<name> --style slides --formats png pdf
+```
+
+The kept figures are Python pickles, and loading a pickle can run code: redraw only design
+folders you made yourself. They stay out of the design zip and the benchmark pack.
+
+A design made before v0.2.0 has no kept figures: run its local steps again (`--redo`; every
+cloud simulation is read from its saved results, so this costs nothing as long as no other
+setting changed), and from then on it can be redrawn in any style. Its dispersion maps and
+mesh-convergence plots can also be drawn again straight from their records
+(`python -m tarang.waveguide.dispersion_mapping.maps --data … --plots-dir …`, with
+`TARANG_FIGURE_STYLE=paper`).
+
+**Figures in the GUI.** Each figure sits in a card with what it shows and why it is there
+(what the design learns from it), the caption the paper styles move off the figure, and its
+numbers (CSV) and labels (JSON) to download. A step with many figures lists them at the top;
+a click scrolls to each.
 
 **The benchmark pack** lets another group or another solver check every number:
 

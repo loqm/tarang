@@ -611,7 +611,7 @@ cloud for the cloud stages.
 |---|---|
 | `test_figure_is_saved_with_its_numbers_and_labels` | A two-panel figure (line, axhline, axvline, error bars, bars, coloured points, a map with a colour bar) gives `_data.csv` with every series and kind, the error-bar ends, the colour values; `_meta.json` with two panels (the colour bar is not one), labels, title, versions, the caller's settings; the map in `_data.npz` |
 | `test_numbers_can_be_switched_off` | With `figure_data` off only the figure is written |
-| `test_paper_style_is_journal_sized_and_keeps_the_screen_figures` | Paper style: 8 pt text, 3.4 in wide for one column of panels, 7 in for three; written to `figures_paper/` (the screen figures stay); back to 10 pt in screen style |
+| `test_paper_style_is_journal_sized_and_keeps_the_screen_figures` | Paper style: IEEE sizes, 3.5 in wide for one column of panels, 7.16 in for three; written to `figures_paper/` (the screen figures stay); back to 10 pt in screen style |
 | `test_settings_reach_the_tools_and_are_checked` | Formats, dpi, style and data travel as environment variables; unknown style or format refused |
 | `test_design_settings_round_trip_and_leave_stage_keys_alone` | `run.figure_style` and `run.figure_data` are saved and read back and change no stage key |
 | `test_map_tool_writes_pdf_and_numbers_when_asked` | `dispersion_mapping.maps` started with the design's settings writes `design_map.png`, `.pdf`, `_data.csv`, `_meta.json` |

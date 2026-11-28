@@ -1,0 +1,240 @@
+{
+ "_about": "Every work TARANG takes a number, a model or a method from, with what it takes. Shown in the GUI (Help) and by python -m tarang.info --references. 'url' opens the paper (DOI, publisher, arXiv or an open copy).",
+ "groups": [
+  {
+   "name": "TARANG and the software it uses",
+   "refs": [
+    {
+     "key": "tarang",
+     "cite": "D. Tiwari, E. Sarkar Gupta et al., TARANG: an open-source, cost-controlled design workflow for silicon nitride microcomb chips, arXiv:2611.16469 (2026)",
+     "url": "https://arxiv.org/abs/2611.16469",
+     "used_for": "This software: please cite it when you use it (CITATION.cff)."
+    },
+    {
+     "key": "tidy3d",
+     "cite": "Flexcompute, Tidy3D: FDTD and mode solvers (Python client open source; the FDTD solver runs in their cloud)",
+     "url": "https://www.flexcompute.com/tidy3d/",
+     "used_for": "Every mode solve (local) and every FDTD and EME simulation (cloud)."
+    },
+    {
+     "key": "pylle",
+     "cite": "G. Moille, Q. Li, X. Lu, K. Srinivasan, pyLLE: a fast and user friendly Lugiato-Lefever equation solver, J. Res. NIST 124, 124012 (2019)",
+     "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC8325515/",
+     "used_for": "The comb simulation that TARANG's LLE inputs (lle/lle_inputs.json) are written for."
+    },
+    {
+     "key": "lugiato-lefever",
+     "cite": "L. A. Lugiato, R. Lefever, Spatial dissipative structures in passive optical systems, Phys. Rev. Lett. 58, 2209 (1987)",
+     "url": "https://doi.org/10.1103/PhysRevLett.58.2209",
+     "used_for": "The equation behind the comb simulation the LLE inputs are for."
+    },
+    {
+     "key": "dynesty",
+     "cite": "J. S. Speagle, dynesty: a dynamic nested sampling package for estimating Bayesian posteriors and evidences, Mon. Not. R. Astron. Soc. 493, 3132 (2020)",
+     "url": "https://doi.org/10.1093/mnras/staa278",
+     "used_for": "Nested-sampling optimisation of grating couplers (every OS)."
+    },
+    {
+     "key": "multinest",
+     "cite": "F. Feroz, M. P. Hobson, M. Bridges, MultiNest: an efficient and robust Bayesian inference tool for cosmology and particle physics, Mon. Not. R. Astron. Soc. 398, 1601 (2009)",
+     "url": "https://scholar.google.com/scholar?q=MultiNest+efficient+robust+Bayesian+inference+tool+Feroz+Hobson+Bridges+2009",
+     "used_for": "The optional MultiNest backend of the nested sampler (Linux/macOS)."
+    },
+    {
+     "key": "getdist",
+     "cite": "A. Lewis, GetDist: a Python package for analysing Monte Carlo samples",
+     "url": "https://getdist.readthedocs.io/",
+     "used_for": "Posterior (corner) plots of the nested-sampling optimisation."
+    },
+    {
+     "key": "tidy3d-euler-bend",
+     "cite": "Flexcompute, Tidy3D example: Euler waveguide bend",
+     "url": "https://www.flexcompute.com/tidy3d/examples/notebooks/EulerWaveguideBend/",
+     "used_for": "The Euler-bend geometry of the resonator arcs."
+    }
+   ]
+  },
+  {
+   "name": "Refractive index tables",
+   "refs": [
+    {
+     "key": "luke2015",
+     "cite": "K. Luke, Y. Okawachi, M. R. E. Lamont, A. L. Gaeta, M. Lipson, Broadband mid-infrared frequency comb generation in a Si3N4 microresonator, Opt. Lett. 40, 4823 (2015)",
+     "url": "https://doi.org/10.1364/OL.40.004823",
+     "used_for": "Index of stoichiometric LPCVD Si3N4 (si3n4, the default core)."
+    },
+    {
+     "key": "hong2021",
+     "cite": "Y. Hong, Y. Hong, J. Hong, G.-W. Lu, Dispersion optimization of silicon nitride waveguides for efficient four-wave mixing, Photonics 8, 161 (2021)",
+     "url": "https://doi.org/10.3390/photonics8050161",
+     "used_for": "Index of LPCVD SiN (si3n4_hong)."
+    },
+    {
+     "key": "malitson1965",
+     "cite": "I. H. Malitson, Interspecimen comparison of the refractive index of fused silica, J. Opt. Soc. Am. 55, 1205 (1965)",
+     "url": "https://doi.org/10.1364/JOSA.55.001205",
+     "used_for": "Index of fused silica (sio2: BOX and cladding)."
+    },
+    {
+     "key": "nyakuchena2023",
+     "cite": "M. Nyakuchena, C. Juntunen, P. Shea, Y. Sung, Refractive index dispersion measurement in the short-wave infrared range using synthetic phase microscopy, Phys. Chem. Chem. Phys. 25, 23141 (2023)",
+     "url": "https://doi.org/10.1039/D3CP03158F",
+     "used_for": "Index of silica glass (sio2_nyakuchena)."
+    },
+    {
+     "key": "wang2025",
+     "cite": "X. Wang, C. Shi, Q. Zheng, D. Thompson, Resonant enhancement of the thermoreflectance response of silicon nanodisks, Appl. Phys. Lett. 127, 061103 (2025)",
+     "url": "https://doi.org/10.1063/5.0276240",
+     "used_for": "Index of crystalline silicon (si)."
+    },
+    {
+     "key": "franta2017",
+     "cite": "D. Franta et al., Temperature-dependent dispersion model of float zone crystalline silicon, Appl. Surf. Sci. 421, 405 (2017)",
+     "url": "https://doi.org/10.1016/j.apsusc.2017.02.021",
+     "used_for": "Index of float-zone silicon (si_franta)."
+    },
+    {
+     "key": "black2021",
+     "cite": "J. A. Black, R. Streater, K. F. Lamee, D. R. Carlson, S.-P. Yu, S. B. Papp, Group-velocity-dispersion engineering of tantala integrated photonics, Opt. Lett. 46, 817 (2021)",
+     "url": "https://arxiv.org/abs/2009.14190",
+     "used_for": "Sellmeier index of Ta2O5 (ta2o5), its transparency window, and the Ta2O5 dispersion check."
+    },
+    {
+     "key": "wei2018",
+     "cite": "J. Wei, J. M. Murray, J. O. Barnes, D. M. Krein, P. G. Schunemann, S. Guha, Temperature dependent Sellmeier equation for the refractive index of GaP, Opt. Mater. Express 8, 485 (2018)",
+     "url": "https://doi.org/10.1364/OME.8.000485",
+     "used_for": "Index of GaP (gap) and its dn/dT."
+    },
+    {
+     "key": "gehrsitz2000",
+     "cite": "S. Gehrsitz et al., The refractive index of AlxGa1-xAs below the band gap: accurate determination and empirical modeling, J. Appl. Phys. 87, 7825 (2000)",
+     "url": "https://doi.org/10.1063/1.373462",
+     "used_for": "Index and band gap of Al0.2Ga0.8As (al0.2ga0.8as)."
+    },
+    {
+     "key": "refractiveindex-info",
+     "cite": "M. N. Polyanskiy, refractiveindex.info database of optical constants",
+     "url": "https://refractiveindex.info",
+     "used_for": "Where the tabulated index files were taken from (each with its paper above)."
+    }
+   ]
+  },
+  {
+   "name": "Kerr, thermo-optic and loss values",
+   "refs": [
+    {
+     "key": "ikeda2008",
+     "cite": "K. Ikeda, R. E. Saperstein, N. Alic, Y. Fainman, Thermal and Kerr nonlinear properties of plasma-deposited silicon nitride/silicon dioxide waveguides, Opt. Express 16, 12987 (2008)",
+     "url": "https://doi.org/10.1364/OE.16.012987",
+     "used_for": "Kerr index n2 of Si3N4 (2.4e-19 m^2/W, the value used by Ji et al.)."
+    },
+    {
+     "key": "arbabi2013",
+     "cite": "A. Arbabi, L. L. Goddard, Measurements of the refractive indices and thermo-optic coefficients of Si3N4 and SiOx using microring resonances, Opt. Lett. 38, 3878 (2013)",
+     "url": "https://doi.org/10.1364/OL.38.003878",
+     "used_for": "Thermo-optic coefficients of Si3N4 and SiO2 (thermal shift of the resonances)."
+    },
+    {
+     "key": "platforms2014",
+     "cite": "Platforms for integrated nonlinear optics compatible with silicon integrated circuits, arXiv:1410.7713 (2014), Table I",
+     "url": "https://arxiv.org/abs/1410.7713",
+     "used_for": "Kerr index of fused silica and the band gap of silicon (registry)."
+    },
+    {
+     "key": "jung2021",
+     "cite": "H. Jung, S.-P. Yu, D. R. Carlson, T. E. Drake, T. C. Briles, S. B. Papp, Tantala Kerr nonlinear integrated photonics, Optica 8, 811 (2021)",
+     "url": "https://doi.org/10.1364/OPTICA.411968",
+     "used_for": "Kerr index n2 and thermo-optic coefficient of Ta2O5."
+    },
+    {
+     "key": "wilson2020",
+     "cite": "D. J. Wilson et al., Integrated gallium phosphide nonlinear photonics, Nat. Photonics 14, 57 (2020)",
+     "url": "https://doi.org/10.1038/s41566-019-0537-9",
+     "used_for": "Kerr index, transparency window and TPA of GaP; the GaP dispersion check."
+    },
+    {
+     "key": "chang2020",
+     "cite": "L. Chang, W. Xie, H. Shu et al., Ultra-efficient frequency comb generation in AlGaAs-on-insulator microresonators, Nat. Commun. 11, 1331 (2020)",
+     "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC7067760/",
+     "used_for": "Kerr index and thermo-optic coefficient of AlGaAs; the AlGaAs dispersion check."
+    },
+    {
+     "key": "pu2016",
+     "cite": "M. Pu et al., Efficient frequency comb generation in AlGaAs-on-insulator, Optica 3, 823 (2016)",
+     "url": "https://doi.org/10.1364/OPTICA.3.000823",
+     "used_for": "Kerr index of AlGaAs (x = 0.17), for comparison."
+    },
+    {
+     "key": "ji2017",
+     "cite": "X. Ji et al., Ultra-low-loss on-chip resonators with sub-milliwatt parametric oscillation threshold, Optica 4, 619 (2017)",
+     "url": "https://doi.org/10.1364/OPTICA.4.000619",
+     "used_for": "A loss preset (low-loss, oxide-clad Si3N4)."
+    },
+    {
+     "key": "xuan2016",
+     "cite": "Y. Xuan et al., High-Q silicon nitride microresonators exhibiting low-power frequency comb initiation, Optica 3, 1171 (2016)",
+     "url": "https://doi.org/10.1364/OPTICA.3.001171",
+     "used_for": "A loss preset (oxide-clad Si3N4)."
+    },
+    {
+     "key": "colacion2025",
+     "cite": "Colación, Rukh, Buck, Drake, Sci. Rep. (2025)",
+     "url": "https://doi.org/10.1038/s41598-025-30946-x",
+     "used_for": "The typical_ebl loss preset (air-clad, electron-beam lithography)."
+    }
+   ]
+  },
+  {
+   "name": "Models and methods",
+   "refs": [
+    {
+     "key": "afshar2009",
+     "cite": "S. Afshar V., T. M. Monro, A full vectorial model for pulse propagation in emerging waveguides with subwavelength structures part I: Kerr nonlinearity, Opt. Express 17, 2298 (2009)",
+     "url": "https://doi.org/10.1364/OE.17.002298",
+     "used_for": "The full-vectorial nonlinear coefficient γ (Eq. 39), with each material's n2."
+    },
+    {
+     "key": "marchetti2017",
+     "cite": "R. Marchetti et al., High-efficiency grating-couplers: demonstration of a new design strategy, Sci. Rep. 7, 16670 (2017)",
+     "url": "https://doi.org/10.1038/s41598-017-16505-z",
+     "used_for": "The second apodisation recipe: a linear fill-factor ramp (apodise.ramp_check)."
+    },
+    {
+     "key": "waldhaeusl1997",
+     "cite": "R. Waldhäusl et al., Appl. Opt. 36, 9383 (1997)",
+     "url": "https://scholar.google.com/scholar?q=Waldhaeusl+Applied+Optics+36+9383+1997+focusing+grating+coupler",
+     "used_for": "The focusing grating coupler: teeth on confocal ellipses."
+    },
+    {
+     "key": "vanlaere2007",
+     "cite": "F. Van Laere et al., IEEE Photon. Technol. Lett. 19, 1919 (2007)",
+     "url": "https://scholar.google.com/scholar?q=Van+Laere+focusing+grating+coupler+IEEE+Photonics+Technology+Letters+19+1919+2007",
+     "used_for": "The focusing grating coupler: teeth on confocal ellipses."
+    },
+    {
+     "key": "regener1985",
+     "cite": "R. Regener, W. Sohler, Appl. Phys. B 36, 143 (1985)",
+     "url": "https://scholar.google.com/scholar?q=Regener+Sohler+Appl.+Phys.+B+36+143+1985",
+     "used_for": "Propagation loss from the Fabry-Perot ripple contrast of a waveguide between two facets (edge-coupled cutback)."
+    },
+    {
+     "key": "okabe-ito",
+     "cite": "M. Okabe, K. Ito, Color Universal Design (CUD): how to make figures and presentations that are friendly to colorblind people (2008)",
+     "url": "https://jfly.uni-koeln.de/color/",
+     "used_for": "The colours of every figure (distinguishable with common colour-vision deficiencies)."
+    }
+   ]
+  },
+  {
+   "name": "Fibres and setups",
+   "refs": [
+    {
+     "key": "smf28",
+     "cite": "Corning SMF-28 single-mode optical fibre, product information sheet",
+     "url": "https://www.google.com/search?q=Corning+SMF-28+product+information+sheet",
+     "used_for": "The default fibre mode-field diameter (10.4 ± 0.5 µm at 1550 nm)."
+    }
+   ]
+  }
+ ]
+}

@@ -26,7 +26,7 @@ except ImportError:                    # the gui extra is missing; python -m tar
 #: (setting, label, unit, help) of the values that replace an existing setting
 GEOMETRY = [
     ("stack.core_height_um", "Film thickness", "µm",
-     "Thickness of your nitride film (ellipsometry or profilometer), e.g. 0.695."),
+     "Thickness of your core film (ellipsometry or profilometer), e.g. 0.695."),
     ("stack.box_height_um", "BOX thickness", "µm", "Thickness of the oxide under the film."),
     ("cross_section.tolerance_width_um", "Width scatter ±", "µm",
      "How far the fabricated width spreads around the drawn one (SEM of several waveguides)."),

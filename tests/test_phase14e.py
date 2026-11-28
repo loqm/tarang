@@ -5,7 +5,6 @@ the others (figures/2_*, figures/3_*, tables/), the raw solver data staying in r
 from __future__ import annotations
 
 import csv
-import io
 import json
 
 import pytest
@@ -219,7 +218,7 @@ def test_choice_lists_every_candidate_and_compares_the_ticked_ones(tmp_path, mon
     pytest.importorskip("streamlit")
     from streamlit.testing.v1 import AppTest
     import tarang.gui.app as app
-    from tarang.gui import data, wizard as wz
+    from tarang.gui import data
     run = _saved_design(tmp_path)
     _waiting(run, n=10)
     started = []

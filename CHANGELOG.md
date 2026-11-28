@@ -80,8 +80,50 @@ Work towards v0.2.0: TARANG for any isotropic strip-waveguide platform, not Si3N
   presets used for another core; a core whose index is not above its surroundings. They are
   printed, written to `tables/materials_checks.csv` and listed in the report. None stops
   the design.
+- **GUI: material pickers and cross-section shape** (step 1). Core, BOX and top cladding
+  are picked from the material registry, each with its index at the design wavelength, n₂
+  and transparency window (a warning when the wavelength is outside it); *other* takes any
+  media.json key or CSV. A new section 5 chooses the cross-section shape (strip, rib, strip
+  on a slab of core material, strip on a BOX pedestal with undercut and pedestal material)
+  with a live drawing of the stack; a shape that cannot be built is shown and blocks Save.
+- **GUI ready to use on its own.** A (?) help text on every input, choice and check box (a
+  test keeps it so); a **Help** view (left, also before any design exists): getting started,
+  a glossary, every cited work with a link (`tarang/references.json`, 35 works, each with what
+  TARANG takes from it), and this installation's versions to paste into a bug report. The
+  worked example designs ship with the package (`tarang/design/templates/`), so **New
+  design → Start from** works from an installed TARANG.
+- **Command-line programs:** `tarang-gui`, `tarang-design`, `tarang-figures`, `tarang-info`
+  (each also `python -m ...`). `python -m tarang.info` prints versions, the optional parts
+  installed and where the Tidy3D key comes from (never the key); `--references` lists the
+  cited works.
+- **Engineering:** a lint job (pinned ruff, errors only) and Python 3.13 in the test matrix;
+  `license = "MIT"` and the 3.13 classifier in the package metadata; GitHub issue forms (bug
+  report asks for `python -m tarang.info`), `SECURITY.md`; the installed-package check also
+  checks the shipped examples, references and programs.
+- **Figure styles, and redrawing in any style later.** `run.figure_style` takes `screen`,
+  `paper` (IEEE), `custom` (the paper rules at `run.figure_widths_in`) or `slides` (16:9,
+  13-18 pt, thick lines). Every figure is kept as drawn (`<name>_fig.pickle`), so
+  `figures.restyle` (`python -m tarang.figures restyle <design> --style ...`, or the GUI's
+  **Figure style** and **Redraw**) draws a whole design again in another style from the same
+  numbers, free. A styled run writes the screen figure too, for the GUI and the report.
+- **Results pages in the GUI:** every figure in a card with what it shows and why it is
+  there (`tarang/gui/figure_notes.py`, for every figure TARANG draws), the paper caption,
+  and its numbers and labels to download; a contents list with smooth scrolling where a
+  step has many figures; the figure style picked above the figures.
+- **Mode-family map** (`map11_mode_families.png`): the guided modes at the pump by family
+  from their fields, for records from v0.2.0 on.
+- **`grating_variants_apodised.csv`:** every tooth of every apodised mask variant as drawn.
 
 ### Changed
+- **Paper figures at IEEE sizes and readable in greyscale** (`run.figure_style = "paper"`):
+  3.5 in for one column of panels and 7.16 in otherwise (was 3.4 and 7 in), text 7-9 pt by
+  role (was 6-8.5); where a panel's labelled lines have colours that print as nearly the
+  same grey (luminance within 0.15; the Okabe-Ito blue, vermilion, green and purple all do),
+  each colour gets its own dash, legend included. Screen figures are unchanged.
+- **Material-neutral text** (audit L1-L10, V5, H5): the GUI's title, drawings and film
+  labels, plot titles, the benchmark text and the docstrings no longer call every core
+  Si3N4; the absorption note follows the core's material family; the mesh-convergence plots
+  take the core's own index (the table's when the fit fails), never Si3N4's 1.996.
 - **One mesh-index rule for "cells per wavelength in the core"**
   (`tarang.geometries._modes.mesh_index`): 2.0 for cores up to n = 2.1, the core's own
   index above it. The ring and gap geometries read an attribute fitted media do not have
@@ -110,6 +152,39 @@ Work towards v0.2.0: TARANG for any isotropic strip-waveguide platform, not Si3N
   assumptions table shows each value's source.
 
 ### Fixed
+- **Mesh-check figures mixed up one- and two-sided grid snapping.** A geometry checked
+  with the grid snapped onto the core faces (one solve, as before v0.1.5) and snapped
+  two-sided (the mean of lines just inside and just outside) got the same legend label in
+  `conv_summary` and wrote the same `conv_H…_W….png`, the second over the first; runs of
+  different cross-section profiles did too. Each series now says how the grid met the core;
+  the one-sided file is `…_snap1side.png` when a two-sided run of the same geometry exists
+  (a design that has only one keeps its file name), a profile adds its tag, and
+  `mesh_band.csv` and `convergence_table.csv` gain `snap_sides` and `profile` columns.
+- **Mesh-check figures for papers.** The panels run over the steps per wavelength, evenly
+  spaced, the axis label giving the range of cell sizes (against the cell size, 1/steps,
+  the fine end's ticks ran together); no point labels, which the paper style hid when they spilled
+  over a panel; the shaded spread no longer fills the whole panel; points of
+  `conv_summary` below 0.01 % are drawn hollow and named in the legend, and its axis label
+  is shorter.
+- **Text that did not fit in the slide style.** An axis label longer than its panel (a
+  colour bar's) is made smaller, down to the style's tick size; a panel title wider than the
+  figure is wrapped, then made smaller. The D colour bars drop ", clipped" (the arrow
+  shows values below the scale), and contour labels no longer cut a gap into their line.
+- **Maps in a greyscale print.** The regimes of the design map (normal, target, multimode)
+  printed as three nearly equal light greys, and the red–blue D scale is dark at both ends
+  in grey. Normal dispersion now carries a `//` hatch in every map and cut that shows it
+  (the design map's two panels, map 1, map 10, the D cuts), multimode `\\`, and maps 2, 3,
+  6 and 10 hatch the regions their colours alone would not tell apart in grey; the hatch is
+  drawn light over dark cells. `figures.patch_grey_clashes` finds legend regions that would
+  print alike.
+- **Maps 1–3 were not kept for restyling**: a contour label made by a function could not be
+  saved with the figure. They are now kept like every other figure.
+- **`grating_variants.csv` for apodised gratings.** The table gave the uniform grating's
+  tooth, trench and period for every variant, while the apodised variants on the mask
+  scale each tooth's position and widen each tooth. Rows now carry `kind`; apodised rows
+  give the bias, period offset and position scale, with the teeth in their own file from
+  the same function the GDS uses. A variant that closes a trench now stops the step instead
+  of drawing overlapping teeth.
 - **The gap's supermode check with a cross-section profile** (since the profile was
   added in this release): the two-core cross-section kept the one core's recess and
   pedestal at y = 0, which is under the gap, not under either core. The profile is now

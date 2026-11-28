@@ -12,15 +12,25 @@ files next to it so the figure can be redrawn in any plotting program:
   the package versions, the time, and whatever the caller adds (the settings that made it).
   Maps and images (2-D arrays) go to ``<name>_data.npz`` (x, y, z per panel), listed here.
 
-``SETTINGS["style"]``: ``"screen"`` (as drawn) or ``"paper"``: saved 3.4 in wide for one
-column of panels and 7 in otherwise, with text (6-8 pt by role), lines and markers scaled to
-that size, titles and notes moved to the caption in the JSON, panel letters (a), (b), ...,
-legends kept off the data, and written to ``figures_paper/`` instead of ``figures/``
-(``to_paper``).
+``SETTINGS["style"]`` (``STYLE_SPECS``):
+
+* ``"screen"``: as drawn (``figures/``).
+* ``"paper"``: IEEE column widths, 3.5 in for one column of panels and 7.16 in otherwise,
+  text 7-9 pt by role, lines and markers scaled to that size, lines told apart by their dash
+  where their colours would print as the same grey, titles and notes moved to the caption in
+  the JSON, panel letters (a), (b), ..., legends kept off the data (``figures_paper/``).
+* ``"custom"``: the paper rules at your journal's widths (``SETTINGS["widths"]``: one and
+  two columns, inches; ``figures_custom/``).
+* ``"slides"``: 6 in for one panel column and 12 in otherwise (a 16:9 slide is 13.3 in),
+  text 13-18 pt, thick lines, titles kept on the panels (``figures_slides/``).
+
+Every figure is also kept as drawn, before any styling (``<name>_fig.pickle`` beside the
+screen figure), so ``restyle`` can redraw a whole run in another style later from the same
+data, with no simulation.
 
 The settings travel to the dispersion-mapping tools, which run as separate processes,
 through the environment variables ``TARANG_FIGURE_FORMATS``, ``TARANG_FIGURE_DPI``,
-``TARANG_FIGURE_STYLE`` and ``TARANG_FIGURE_DATA``.
+``TARANG_FIGURE_STYLE``, ``TARANG_FIGURE_WIDTHS`` and ``TARANG_FIGURE_DATA``.
 """
 from __future__ import annotations
 
@@ -33,13 +43,14 @@ import platform
 from pathlib import Path
 from typing import Optional
 
-STYLES = ("screen", "paper")
+STYLES = ("screen", "paper", "custom", "slides")
 FORMATS = ("png", "pdf", "svg")
-ONE_COLUMN_IN, TWO_COLUMN_IN, MAX_HEIGHT_IN = 3.4, 7.0, 9.0
+#: IEEE (and Optica) column widths: one column 3.5 in (88.9 mm), two columns 7.16 in (181.9 mm)
+ONE_COLUMN_IN, TWO_COLUMN_IN, MAX_HEIGHT_IN = 3.5, 7.16, 9.0
 
 #: rcParams of the paper style (applied before drawing)
-PAPER_RC = {"font.size": 8, "axes.titlesize": 8.5, "axes.labelsize": 8, "legend.fontsize": 7,
-            "xtick.labelsize": 7, "ytick.labelsize": 7, "lines.linewidth": 1.2,
+PAPER_RC = {"font.size": 8, "axes.titlesize": 8.5, "axes.labelsize": 8, "legend.fontsize": 7.5,
+            "xtick.labelsize": 7.5, "ytick.labelsize": 7.5, "lines.linewidth": 1.2,
             "lines.markersize": 4, "axes.linewidth": 0.8, "xtick.major.width": 0.8,
             "ytick.major.width": 0.8, "legend.frameon": False}
 
@@ -49,15 +60,59 @@ def _env_list(name: str, default: list[str]) -> list[str]:
     return [x.strip().lower() for x in v.split(",") if x.strip()] or default
 
 
+def _env_widths() -> tuple[float, float]:
+    try:
+        a, b = (float(x) for x in os.environ.get("TARANG_FIGURE_WIDTHS", "").split(","))
+        return a, b
+    except ValueError:
+        return ONE_COLUMN_IN, TWO_COLUMN_IN
+
+
 SETTINGS: dict = {
     "formats": _env_list("TARANG_FIGURE_FORMATS", ["png"]),
     "dpi": int(os.environ.get("TARANG_FIGURE_DPI", "0") or 0) or 300,
     "style": os.environ.get("TARANG_FIGURE_STYLE", "screen") or "screen",
     "data": os.environ.get("TARANG_FIGURE_DATA", "1") != "0",
+    "widths": _env_widths(),
 }
 
+#: text sizes by role in the paper style (pt): IEEE asks for 8-10 pt in figures; ticks and
+#: legends may go to 7 pt where a panel is crowded
+PAPER_FONTS = {"tick": (7.0, 8.0), "label": (8.0, 9.0), "legend": (7.0, 8.0),
+               "letter": (9.0, 9.0), "text": (7.0, 8.5)}
+SLIDE_FONTS = {"tick": (14.0, 16.0), "label": (16.0, 18.0), "legend": (13.0, 15.0),
+               "letter": (18.0, 18.0), "text": (13.0, 16.0)}
 
-def configure(formats=None, dpi=None, style=None, data=None) -> None:
+#: what each style does (screen: nothing). widths: one / several panel columns (in);
+#: fonts by role (pt); line widths and marker sizes (pt); letters: (a), (b), ...;
+#: caption: long titles and notes go to the caption; dashes: greyscale-safe dashes
+STYLE_SPECS = {
+    "paper": dict(widths=(ONE_COLUMN_IN, TWO_COLUMN_IN), max_height=MAX_HEIGHT_IN,
+                  fonts=PAPER_FONTS, lines=(0.6, 1.5), markers=(2.0, 5.0), letters=True,
+                  caption=True, dashes=True, folder="figures_paper"),
+    "custom": dict(widths=None, max_height=MAX_HEIGHT_IN, fonts=PAPER_FONTS, lines=(0.6, 1.5),
+                   markers=(2.0, 5.0), letters=True, caption=True, dashes=True,
+                   folder="figures_custom"),
+    "slides": dict(widths=(6.0, 12.0), max_height=6.5, fonts=SLIDE_FONTS, lines=(2.0, 3.5),
+                   markers=(5.0, 9.0), letters=False, caption=False, dashes=False,
+                   folder="figures_slides"),
+}
+STYLE_LABELS = {"screen": "Screen (as drawn)", "paper": "Paper, IEEE (3.5 / 7.16 in)",
+                "custom": "Paper, your journal's widths", "slides": "Slides (16:9, large text)"}
+
+
+def spec(style: Optional[str] = None) -> Optional[dict]:
+    """The rules of a style (None for screen), with the custom style's widths filled in."""
+    st = style or SETTINGS["style"]
+    if st == "screen":
+        return None
+    sp = dict(STYLE_SPECS[st])
+    if st == "custom":
+        sp["widths"] = tuple(SETTINGS["widths"])
+    return sp
+
+
+def configure(formats=None, dpi=None, style=None, data=None, widths=None) -> None:
     """Set what ``save`` writes (``env()`` hands it to the tools this process starts)."""
     if formats:
         fm = [str(f).lower().lstrip(".") for f in formats]
@@ -69,22 +124,29 @@ def configure(formats=None, dpi=None, style=None, data=None) -> None:
         SETTINGS["dpi"] = int(dpi)
     if style is not None:
         if style not in STYLES:
-            raise ValueError(f"unknown figure style {style!r}; use 'screen' or 'paper'")
+            raise ValueError(f"unknown figure style {style!r}; use one of {', '.join(STYLES)}")
         SETTINGS["style"] = style
     if data is not None:
         SETTINGS["data"] = bool(data)
+    if widths is not None:
+        a, b = (float(x) for x in widths)
+        if not (1.0 <= a <= b <= 20.0):
+            raise ValueError(f"figure widths {a}, {b} in: one column from 1 in, two columns "
+                             "at least as wide, at most 20 in")
+        SETTINGS["widths"] = (a, b)
 
 
 def env() -> dict:
     """The settings as environment variables, for a tool started as a separate process."""
     return dict(TARANG_FIGURE_FORMATS=",".join(SETTINGS["formats"]),
                 TARANG_FIGURE_DPI=str(SETTINGS["dpi"]), TARANG_FIGURE_STYLE=SETTINGS["style"],
+                TARANG_FIGURE_WIDTHS=",".join(f"{w:g}" for w in SETTINGS["widths"]),
                 TARANG_FIGURE_DATA="1" if SETTINGS["data"] else "0")
 
 
 def apply_style(plt) -> None:
     """Put the paper style's sizes into matplotlib (call before drawing)."""
-    if SETTINGS["style"] == "paper":
+    if SETTINGS["style"] in ("paper", "custom"):
         plt.rcParams.update(PAPER_RC)
 
 
@@ -259,13 +321,15 @@ def write_data(fig, path: Path, meta: Optional[dict] = None) -> list[Path]:
 
 
 # --------------------------------------------------------------------------- saving
-def paper_size(fig) -> tuple[float, float]:
-    """Width for a journal: one column (3.4 in) for a single column of panels drawn up to 9 in
-    wide, else two columns (7 in); the height keeps the figure's proportions."""
+def paper_size(fig, sp: Optional[dict] = None) -> tuple[float, float]:
+    """Width for the style: one column for a single column of panels drawn up to 9 in wide,
+    else two columns (IEEE: 3.5 / 7.16 in); the height keeps the figure's proportions."""
+    sp = sp or STYLE_SPECS["paper"]
+    one, two = sp["widths"]
     xs = {round(ax.get_position().x0, 2) for ax in _panels(fig)}
     w0, h0 = fig.get_size_inches()
-    width = ONE_COLUMN_IN if len(xs) <= 1 and w0 <= 9 else TWO_COLUMN_IN
-    return width, min(MAX_HEIGHT_IN, h0 * width / w0)
+    width = one if len(xs) <= 1 and w0 <= 9 else two
+    return width, min(sp["max_height"], h0 * width / w0)
 
 
 def _write(fig, target: Path, notes: Optional[list] = None, **kw) -> Path:
@@ -288,9 +352,6 @@ def _write(fig, target: Path, notes: Optional[list] = None, **kw) -> Path:
         return alt
 
 
-#: font sizes of the paper style, by role (pt): (smallest, largest)
-PAPER_FONTS = {"tick": (6.0, 7.0), "label": (6.5, 8.0), "legend": (6.0, 7.0),
-               "letter": (8.0, 8.0), "text": (6.0, 8.0)}
 SHORT_TITLE = 6          # titles up to this many characters stay on the panel (|E|², Ex, TE00)
 
 
@@ -300,8 +361,8 @@ def keep_title(ax) -> None:
     ax.title.set_gid("tarang-keep")
 
 
-def _clamp(v: float, role: str) -> float:
-    lo, hi = PAPER_FONTS[role]
+def _clamp(v: float, role: str, fonts: Optional[dict] = None) -> float:
+    lo, hi = (fonts or PAPER_FONTS)[role]
     return min(hi, max(lo, v))
 
 
@@ -411,7 +472,6 @@ def _tidy_legends(fig, renderer) -> None:
     """A legend drawn on its panel's data moves to the least crowded corner; if every corner
     is crowded it goes under the panel. A legend under a panel that is wider than the whole
     figure is set in one column."""
-    import numpy as np
     for ax in _panels(fig):
         leg = ax.get_legend()
         if leg is None or not leg.get_visible():
@@ -478,11 +538,16 @@ def _letter(i: int) -> str:
 
 
 def to_paper(fig) -> dict:
-    """Make a figure drawn for the screen journal-sized and tidy, and return its caption.
+    """The paper (IEEE) style: ``to_style(fig, "paper")``."""
+    return to_style(fig, "paper")
 
-    1. Size: 3.4 in wide for one column of panels, 7 in otherwise (``paper_size``); lines
-       and markers scaled with it; text by role (``PAPER_FONTS``: ticks 6-7 pt, axis labels
-       6.5-8 pt, legends 6-7 pt, other text 6-8 pt).
+
+def to_style(fig, style: str = "paper") -> dict:
+    """Make a figure drawn for the screen fit a style (``STYLE_SPECS``), and return its caption.
+
+    1. Size: the style's one-column width for one column of panels, two-column width
+       otherwise (``paper_size``); lines and markers scaled with it; text by role (paper:
+       ticks 7-8 pt, axis labels 8-9 pt, legends 7-8 pt, other text 7-8.5 pt).
     2. Caption: the figure title, panel titles longer than ``SHORT_TITLE`` characters (unless
        ``keep_title``) and notes written on the figure go to the caption (returned, for the
        JSON); panels get letters (a), (b), ... when there are several, so the caption can
@@ -492,18 +557,23 @@ def to_paper(fig) -> dict:
        a panel's edge shrink, else go to the caption."""
     from matplotlib.lines import Line2D
     from matplotlib.text import Text
+    sp = spec(style)
+    if sp is None:
+        return {}
+    fonts = sp["fonts"]
     w0, _ = fig.get_size_inches()
-    w, h = paper_size(fig)
+    w, h = paper_size(fig, sp)
     k = w / w0
     caption: dict = {}
     sup = getattr(fig, "_suptitle", None)
-    if sup is not None and sup.get_text():
-        caption["figure"] = sup.get_text()
-        sup.set_visible(False)
-    notes = [t for t in fig.texts if t is not sup and t.get_visible() and t.get_text()]
-    for t in notes:
-        caption.setdefault("notes", []).append(t.get_text())
-        t.set_visible(False)
+    if sp["caption"]:
+        if sup is not None and sup.get_text():
+            caption["figure"] = sup.get_text()
+            sup.set_visible(False)
+        notes = [t for t in fig.texts if t is not sup and t.get_visible() and t.get_text()]
+        for t in notes:
+            caption.setdefault("notes", []).append(t.get_text())
+            t.set_visible(False)
     panels = _panels(fig)
     seen, distinct = set(), []
     for ax in panels:                                  # twin axes share one letter
@@ -511,13 +581,13 @@ def to_paper(fig) -> dict:
         if key not in seen:
             seen.add(key)
             distinct.append(ax)
-    lettered = len(distinct) > 1
+    lettered = len(distinct) > 1 and sp["letters"]
     for i, ax in enumerate(distinct):
         twins = [a for a in panels if tuple(round(v, 3) for v in a.get_position().bounds)
                  == tuple(round(v, 3) for v in ax.get_position().bounds)]
         for a in twins:
             title = a.get_title()
-            if title and (a.title.get_gid() != "tarang-keep"
+            if sp["caption"] and title and (a.title.get_gid() != "tarang-keep"
                           and (len(title) > SHORT_TITLE or "\n" in title)):
                 caption[_letter(i) if lettered else "panel"] = title
                 a.set_title("")
@@ -563,13 +633,17 @@ def to_paper(fig) -> dict:
                 special[id(t)] = "letter"
     for ax in fig.axes:
         fs = ax.xaxis.get_ticklabels()[0].get_fontsize() if ax.xaxis.get_ticklabels() else 8
-        ax.tick_params(labelsize=_clamp(fs * k, "tick"))
+        ax.tick_params(labelsize=_clamp(fs * k, "tick", fonts))
     for t in fig.findobj(Text):
         if t.get_visible() and t.get_text():
-            t.set_fontsize(_clamp(t.get_fontsize() * k, special.get(id(t), "text")))
+            t.set_fontsize(_clamp(t.get_fontsize() * k, special.get(id(t), "text"), fonts))
+    (l0, l1), (m0, m1) = sp["lines"], sp["markers"]
     for ln in fig.findobj(Line2D):
-        ln.set_linewidth(min(1.5, max(0.6, ln.get_linewidth() * k)))
-        ln.set_markersize(min(5.0, max(2.0, ln.get_markersize() * k)))
+        ln.set_linewidth(min(l1, max(l0, ln.get_linewidth() * k)))
+        ln.set_markersize(min(m1, max(m0, ln.get_markersize() * k)))
+    if sp["dashes"]:
+        for ax in panels:
+            greyscale_dashes(ax)
     # layout checks on the drawn figure: legends first (moving one changes the layout), then
     # the notes, measured against the panels as they will be saved
     _layout(fig)
@@ -582,7 +656,127 @@ def to_paper(fig) -> dict:
         _tidy_texts(fig, fig.canvas.get_renderer(), caption)
     except Exception:                                         # noqa: BLE001
         pass
+    try:
+        if _fit_texts(fig, fig.canvas.get_renderer(), fonts):
+            _layout(fig)
+    except Exception:                                         # noqa: BLE001
+        pass
     return caption
+
+
+#: luminance difference (0-1) below which two line colours print as the same grey
+GREY_STEP = 0.15
+DASHES = ["-", "--", ":", "-.", (0, (5, 1, 1, 1, 1, 1)), (0, (1, 3)), (0, (8, 2))]
+
+
+def luminance(color) -> float:
+    """Relative luminance (0 black, 1 white; ITU-R BT.709 on linearised sRGB) of a
+    matplotlib colour: the grey it prints as."""
+    from matplotlib.colors import to_rgb
+
+    def lin(c):
+        return c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4
+    r, g, b = (lin(c) for c in to_rgb(color))
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b
+
+
+def _grey_groups(ax):
+    """The panel's labelled solid lines grouped by colour, in drawing order:
+    [(colour, [lines])]."""
+    from matplotlib.colors import to_hex
+    groups: dict = {}
+    for ln in ax.get_lines():
+        lab = ln.get_label() or ""
+        if (not ln.get_visible() or lab.startswith("_") or len(ln.get_xdata()) < 2
+                or ln.get_linestyle() in ("None", "", " ", "none")):
+            continue
+        groups.setdefault(to_hex(ln.get_color()), []).append(ln)
+    return list(groups.items())
+
+
+def grey_clashes(ax) -> list[tuple[str, str]]:
+    """Pairs of labelled line colours in a panel that print as the same grey and are drawn
+    with the same dash: a reader of a greyscale print cannot tell them apart."""
+    g = _grey_groups(ax)
+    out = []
+    for i in range(len(g)):
+        for j in range(i + 1, len(g)):
+            (ci, li), (cj, lj) = g[i], g[j]
+            same_dash = {str(x.get_linestyle()) for x in li} & {str(x.get_linestyle()) for x in lj}
+            if same_dash and abs(luminance(ci) - luminance(cj)) < GREY_STEP:
+                out.append((ci, cj))
+    return out
+
+
+
+def patch_grey_clashes(ax) -> list[tuple[str, str]]:
+    """Pairs of filled legend keys (map regions) in a panel that print as the same grey and
+    have the same hatch: a reader of a greyscale print cannot tell the regions apart."""
+    from matplotlib.patches import Patch
+    leg = ax.get_legend()
+    if leg is None:
+        return []
+    keys = [(t.get_text(), luminance(h.get_facecolor()), h.get_hatch() or "")
+            for h, t in zip(leg.legend_handles, leg.get_texts())
+            if isinstance(h, Patch) and h.get_facecolor()[3] > 0]
+    return [(a[0], b[0]) for i, a in enumerate(keys) for b in keys[i + 1:]
+            if a[2] == b[2] and abs(a[1] - b[1]) < GREY_STEP]
+
+def greyscale_dashes(ax) -> None:
+    """Where a panel's labelled solid lines have colours that print as nearly the same grey,
+    give each colour its own dash (in drawing order: solid, dashed, dotted, ...), its legend
+    entry too. Panels whose colours are already distinct in grey keep their look."""
+    if not grey_clashes(ax):
+        return
+    style = {}
+    for k, (col, lines) in enumerate(_grey_groups(ax)):
+        if all(str(ln.get_linestyle()) == "-" for ln in lines):
+            style[col] = DASHES[k % len(DASHES)]
+            for ln in lines:
+                ln.set_linestyle(style[col])
+    leg = ax.get_legend()
+    if leg is not None:
+        from matplotlib.colors import to_hex
+        for h in leg.legend_handles:
+            try:
+                c = to_hex(h.get_color())
+            except Exception:                                 # noqa: BLE001
+                continue
+            if c in style and hasattr(h, "set_linestyle"):
+                h.set_linestyle(style[c])
+
+
+def _fit_texts(fig, renderer, fonts: Optional[dict] = None) -> bool:
+    """Make axis labels and titles fit: an axis label longer than its panel's side (a colour
+    bar's label in the large slide text) gets smaller, but not below the style's tick size; a
+    panel title wider than the figure is wrapped onto two lines, then made smaller, but not
+    below the style's smallest text. Returns whether anything changed."""
+    import textwrap
+    fonts = fonts or PAPER_FONTS
+    changed = False
+    fig_w = fig.get_window_extent(renderer).width
+    for ax in fig.axes:
+        box = ax.get_window_extent(renderer)
+        for t, room in ((ax.yaxis.label, box.height), (ax.xaxis.label, box.width)):
+            if not (t.get_visible() and t.get_text()):
+                continue
+            fs0 = fs = t.get_fontsize()
+            ext = t.get_window_extent(renderer)
+            while max(ext.width, ext.height) > room * 1.02 and fs > fonts["tick"][0]:
+                fs = max(fonts["tick"][0], fs * 0.92)
+                t.set_fontsize(fs)
+                ext = t.get_window_extent(renderer)
+            changed |= fs != fs0
+        t = ax.title
+        if t.get_visible() and t.get_text() and t.get_window_extent(renderer).width > fig_w:
+            if "\n" not in t.get_text():
+                t.set_text(textwrap.fill(t.get_text(), max(12, len(t.get_text()) // 2 + 4)))
+            fs = t.get_fontsize()
+            while t.get_window_extent(renderer).width > fig_w and fs > fonts["text"][0]:
+                fs = max(fonts["text"][0], fs * 0.92)
+                t.set_fontsize(fs)
+            changed = True
+    return changed
 
 
 def _layout(fig) -> None:
@@ -592,27 +786,134 @@ def _layout(fig) -> None:
         pass
 
 
-def paper_path(path: Path) -> Path:
-    """Where the paper style writes: ``figures_paper/`` instead of ``figures/``, so the
-    screen figures (shown by the GUI and the report) are kept."""
+def paper_path(path: Path, style: str = "paper") -> Path:
+    """Where a style writes: ``figures_<style>/`` instead of ``figures/`` (the paper style:
+    ``figures_paper/``), so the screen figures (shown by the GUI and the report) are kept. A
+    path outside a ``figures`` folder gets a ``<style>/`` folder beside the file."""
+    folder = STYLE_SPECS[style]["folder"]
     parts = list(Path(path).parts)
     for i in range(len(parts) - 1, -1, -1):
         if parts[i] == "figures":
-            parts[i] = "figures_paper"
+            parts[i] = folder
             return Path(*parts)
-    return Path(path)
+    if style == "paper":
+        return Path(path)                     # as before (the dispersion tools' own folders)
+    return Path(path).parent / style / Path(path).name
+
+
+SOURCE_SUFFIX = "_fig.pickle"
+MAX_SOURCE_BYTES = 40_000_000
+
+
+def keep_source(fig, path: Path) -> Optional[Path]:
+    """The figure as drawn, before any style (``<name>_fig.pickle`` beside the screen
+    figure): what ``restyle`` redraws from. None when it cannot be pickled or is too large
+    (a figure with a huge raster)."""
+    import pickle
+    src = Path(path).with_name(Path(path).stem + SOURCE_SUFFIX)
+    try:
+        blob = pickle.dumps(fig)
+    except Exception:                                         # noqa: BLE001
+        _fix_tick_functions(fig)        # e.g. Tidy3D's plots label ticks with a local lambda
+        try:
+            blob = pickle.dumps(fig)
+        except Exception:                                     # noqa: BLE001
+            return None
+    if len(blob) > MAX_SOURCE_BYTES:
+        return None
+    src.parent.mkdir(parents=True, exist_ok=True)
+    tmp = src.with_suffix(".tmp")
+    tmp.write_bytes(blob)
+    os.replace(tmp, src)
+    return src
+
+
+def _fix_tick_functions(fig) -> None:
+    """Tick labels made by a function that cannot be pickled: fixed to the labels as drawn."""
+    from matplotlib.ticker import FixedFormatter, FixedLocator, FuncFormatter
+    try:
+        fig.canvas.draw()
+    except Exception:                                         # noqa: BLE001
+        return
+    for ax in fig.axes:
+        for axis in (ax.xaxis, ax.yaxis):
+            if isinstance(axis.get_major_formatter(), FuncFormatter):
+                ticks = list(axis.get_majorticklocs())
+                labels = [t.get_text() for t in axis.get_majorticklabels()]
+                axis.set_major_locator(FixedLocator(ticks))
+                axis.set_major_formatter(FixedFormatter(labels))
+            if isinstance(axis.get_minor_formatter(), FuncFormatter):
+                from matplotlib.ticker import NullFormatter
+                axis.set_minor_formatter(NullFormatter())
+
+
+def sources(root: Path) -> list[Path]:
+    """Every kept figure under ``root`` (outside the styled folders)."""
+    styled = {sp["folder"] for sp in STYLE_SPECS.values()} | set(STYLES)
+    return sorted(p for p in Path(root).rglob("*" + SOURCE_SUFFIX)
+                  if not styled & set(p.relative_to(root).parts[:-1]))
+
+
+def restyle(root: Path, style: str, formats=None, dpi=None, widths=None,
+            notes: Optional[list] = None) -> list[Path]:
+    """Redraw every figure kept under ``root`` in ``style`` (no simulation: from the figures
+    as drawn, with the same numbers); returns the files written. ``screen`` redraws the
+    screen figures themselves. The kept figures are pickles, and loading a pickle runs
+    code: use it on folders you made yourself."""
+    import pickle
+    import matplotlib.pyplot as plt
+    if style not in STYLES:
+        raise ValueError(f"unknown figure style {style!r}; use one of {', '.join(STYLES)}")
+    old = dict(SETTINGS)
+    configure(formats=formats, dpi=dpi, style=style, widths=widths)
+    out = []
+    try:
+        for src in sources(root):
+            try:
+                fig = pickle.loads(src.read_bytes())
+            except Exception as err:                          # noqa: BLE001
+                if notes is not None:
+                    notes.append(f"{src.name}: not read ({type(err).__name__})")
+                continue
+            if fig.canvas is None or not hasattr(fig.canvas, "get_renderer"):
+                from matplotlib.backends.backend_agg import FigureCanvasAgg
+                FigureCanvasAgg(fig)
+            target = src.with_name(src.name[:-len(SOURCE_SUFFIX)] + ".png")
+            try:
+                out.append(save(fig, target, notes=notes, keep=False))
+            except Exception as err:                          # noqa: BLE001
+                if notes is not None:
+                    notes.append(f"{target.name}: not drawn ({type(err).__name__}: {err})")
+                plt.close(fig)
+    finally:
+        SETTINGS.clear()
+        SETTINGS.update(old)
+    return out
 
 
 def save(fig, path: Path, meta: Optional[dict] = None, notes: Optional[list] = None,
-         close: bool = True, layout: bool = True) -> Path:
+         close: bool = True, layout: bool = True, keep: bool = True) -> Path:
     """Write ``fig`` in every format (and its data); returns the png path (or the first).
-    ``layout=False`` keeps the figure's own layout (the paper style always re-lays it out
-    after resizing)."""
+    ``layout=False`` keeps the figure's own layout (a style always re-lays it out after
+    resizing). ``keep``: also keep the figure as drawn (``keep_source``, with the data on)."""
     path = Path(path)
-    paper = SETTINGS["style"] == "paper"
+    style = SETTINGS["style"]
+    paper = style != "screen"
+    if keep and SETTINGS["data"]:
+        if not layout:
+            fig._tarang_layout = False                        # restyle keeps it as well
+        keep_source(fig, path)
+    if getattr(fig, "_tarang_layout", True) is False:
+        layout = False
     if paper:
-        path = paper_path(path)
-        caption = to_paper(fig)
+        if keep:                       # the screen figure too: the GUI and the report show it
+            screen = path.with_suffix(".png")
+            screen.parent.mkdir(parents=True, exist_ok=True)
+            if layout:
+                _layout(fig)
+            _write(fig, screen, notes, dpi=SETTINGS["dpi"], bbox_inches="tight", pad_inches=0.03)
+        path = paper_path(path, style)
+        caption = to_style(fig, style)
         if caption:
             meta = dict(meta or {}, caption=caption)
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -636,3 +937,49 @@ def save(fig, path: Path, meta: Optional[dict] = None, notes: Optional[list] = N
         import matplotlib.pyplot as plt
         plt.close(fig)
     return out
+
+
+def main(argv=None) -> int:
+    """python -m tarang.figures restyle <folder> --style paper|custom|slides|screen
+    [--widths ONE TWO] [--formats png pdf] [--dpi N]: redraw every figure kept under a design
+    folder (or any folder) in another style, from the same data, without a simulation."""
+    import argparse
+    ap = argparse.ArgumentParser(prog="python -m tarang.figures", description=main.__doc__)
+    sub = ap.add_subparsers(dest="cmd", required=True)
+    r = sub.add_parser("restyle", help="redraw kept figures in another style")
+    r.add_argument("folder", type=Path)
+    r.add_argument("--style", required=True, choices=STYLES)
+    r.add_argument("--widths", nargs=2, type=float, metavar=("ONE", "TWO"),
+                   help="custom style: one-column and wide figure widths, inches")
+    r.add_argument("--formats", nargs="+", choices=FORMATS)
+    r.add_argument("--dpi", type=int)
+    a = ap.parse_args(argv)
+    import matplotlib
+    matplotlib.use("Agg")
+    folder = a.folder
+    formats, dpi, widths = a.formats, a.dpi, a.widths
+    toml = folder / "design.toml"
+    if toml.exists():                         # a design folder: its own figure settings
+        from tarang.design.config import DesignConfig
+        cfg = DesignConfig.load(toml)
+        formats = formats or cfg.run.figure_formats
+        dpi = dpi or cfg.run.figure_dpi
+        widths = widths or cfg.run.figure_widths_in
+    n = len(sources(folder))
+    if not n:
+        print(f"No kept figures under {folder}: figures are kept from TARANG v0.2.0 on "
+              "(run the stages again, locally, to keep theirs).")
+        return 1
+    notes: list = []
+    out = restyle(folder, a.style, formats=formats, dpi=dpi, widths=widths, notes=notes)
+    for m in notes:
+        print("  " + m)
+    where = sorted({str(p.parent) for p in out})
+    print(f"{len(out)} of {n} figures redrawn in the {a.style} style -> "
+          + (where[0] + (f" (and {len(where) - 1} more folders)" if len(where) > 1 else "")
+             if where else "nothing written"))
+    return 0 if out else 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

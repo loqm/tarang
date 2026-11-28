@@ -4,7 +4,7 @@ are not vertical.
 From first principles
 ---------------------
 Every design stage assumes vertical walls (90°). A dry etch leaves walls at an angle
-alpha (published SiN processes report roughly 85-93°): over the film thickness H each wall
+alpha (published dry etches of Si3N4, Ta2O5 and III-V films report roughly 85-93°): over the film thickness H each wall
 moves sideways by s = H / tan(alpha), so with the top edge on the mask (sidewall reference
 'top') the core is w + 2 s wide at the bottom. With H = 0.35 um, 85° gives s = 31 nm; with
 H = 0.7 um, 61 nm. That is more core (and, between two cores, a narrower gap at the
@@ -43,9 +43,7 @@ grating with trapezoidal teeth.
 from __future__ import annotations
 
 import math
-from typing import Optional
 
-import numpy as np
 
 from tarang.geometries.sidewall import SNAP_WALLS
 from tarang.waveguide.dispersion_mapping.snapping import same_snap

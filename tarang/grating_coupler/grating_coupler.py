@@ -35,7 +35,7 @@ logger = get_logger(__name__)
 class GratingConfig(RenamedAttributes):
     """Grating-coupler geometry and excitation (lengths in um, angles in degrees).
 
-    Layer stack, top to bottom: top cladding (top_cladding_height) / SiN core
+    Layer stack, top to bottom: top cladding (top_cladding_height) / core film
     (core_height) / buried oxide (box_height) / optional Si handle
     (handle_height, used only when a handle_medium is given).
 

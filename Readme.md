@@ -21,9 +21,12 @@
 TARANG designs integrated photonic devices on the [Tidy3D](https://docs.flexcompute.com/projects/tidy3d/)
 mode solver and FDTD engine: from measured refractive-index data to waveguide, ring-resonator and
 coupler parameters, with material fitting, sweeps, result caching, cost limits and Bayesian
-optimisation built in. The current focus is silicon-nitride microresonators for Kerr frequency
-combs. Record the TARANG version (or commit) and the `tidy3d` version with every result you
-publish.
+optimisation built in. It was built for silicon-nitride microresonators for Kerr frequency
+combs, and designs on any core in its material registry (Si₃N₄, Ta₂O₅, GaP, AlGaAs, Si) or
+your own index table, with strip, rib, slab-pedestal and undercut-pedestal cross-sections.
+A browser GUI takes you through a design step by step, explains every box and figure, and
+lists every paper TARANG takes a number from. Record the TARANG version (or commit) and the
+`tidy3d` version with every result you publish (`python -m tarang.info` prints both).
 
 | Section | What it gives you |
 |---|---|
@@ -36,6 +39,10 @@ publish.
 | [Design in the browser](#design-in-the-browser-gui) | the GUI: guided steps, results, files, credits |
 | [User guide](docs/USER_GUIDE.md) | a design step by step in the GUI, with what each step computes and screenshots |
 | [Cloud runs and cost control](#cloud-runs-and-cost-control) | caching, cost limits, resuming |
+| [Command-line programs](#command-line-programs) | `tarang-gui`, `tarang-design`, `tarang-figures`, `tarang-info` |
+| [Figures in any style](#figures-in-any-style) | screen, IEEE paper, your journal's widths or slides, redrawn later for free |
+| [Reproducible results](#reproducible-results) | what is recorded with every result, and how to repeat it |
+| [Getting help](#getting-help) | the GUI's Help (glossary, every cited paper), bug reports, security |
 | [Materials](#materials), [Logging](#logging), [Repository layout](#repository-layout) | reference, including the two `tarang.migrate` commands for old scripts |
 | [Known limitations](#known-limitations), [Troubleshooting](#troubleshooting) | what to watch for, and fixes for common errors |
 | [Contributing, citing, licence](#contributing-citing-licence) | how to contribute, what to cite, MIT licence; changes per release in [CHANGELOG.md](CHANGELOG.md) |
@@ -94,7 +101,7 @@ Settle a geometry in the blue stages before running orange ones.
 | Waveguide sweeps | Width × height maps of modes, dispersion, confinement | `tarang.waveguide.modes_in_geometry`, `dispersion_in_geometry`, `confinement_in_geometry` |
 | Dispersion mapping | Converged *D* maps, *D*(λ), *D*<sub>int</sub>, finalist reports (command line); two-sided grid snapping makes *D* reproducible to better than 1 ps/(nm·km) on any computer | `tarang.waveguide.dispersion_mapping` ([README](tarang/waveguide/dispersion_mapping/README.md)) |
 | Nonlinear coefficient | Full-vectorial γ (Afshar and Monro 2009) with each material's n₂ where the field is, for the LLE inputs and the threshold; the core-only γ beside it | `[assumptions] gamma_model` ([USER_GUIDE](docs/USER_GUIDE.md)) |
-| Cross-section profile | Optional partial-etch slab (rib, or a pedestal of core material) and BOX recess with undercut and its own pedestal material, in every mode solve; the stack drawn from the solver's own simulation before any solve | `[stack]` in `design.toml`; `--slab`, `--recess`, `--undercut`, `--pedestal` ([USER_GUIDE](docs/USER_GUIDE.md#cross-section)) |
+| Cross-section profile | Optional partial-etch slab (rib, or a pedestal of core material) and BOX recess with undercut and its own pedestal material, in every mode solve and every 3D cloud run (ring-bus gap, taper, edge facet, focusing grating); the stack drawn from the solver's own simulation before any solve | `[stack]` in `design.toml`; `--slab`, `--recess`, `--undercut`, `--pedestal` ([USER_GUIDE](docs/USER_GUIDE.md#cross-section)) |
 | Rings | Full, half and partial rings; FSR, group index, mode fluxes | `tarang.ring_resonator.RingResonator`, `HalfRingResonator`, `PartialRingResonator` |
 | Ring radius | Bend loss over arc angles, *Q*<sub>int</sub>, FSR | `tarang.ring_resonator.ring_radius_sweep.radius_sweep` |
 | Ring–bus gap | Coupling against gap, critical-coupling gap | `tarang.ring_resonator.ring_gap_sweep.ring_gap_sweep`, `radius_gap_sweep` |
@@ -103,7 +110,8 @@ Settle a geometry in the blue stages before running orange ones.
 | Plots | Geometry views, corner plots | `tarang.utilities.sim_plotter`, `tarang.utilities.plot_corner` |
 | Guided design | All stages in one session: cross-section, ring, gap, grating coupler (uniform, apodised, focusing), taper, checks, GDS, whole-device spectrum, report | `python -m tarang.design` |
 | Whole device | Fibre-to-fibre spectrum of grating + taper + bus + ring + taper + grating, every resonance (Q, dip, *D*<sub>int</sub>), Fabry-Perot ripple (S-matrix circuit model, free) | `tarang.design.circuit` |
-| GUI | Run, stop and inspect designs in the browser | `python -m tarang.gui` |
+| GUI | Run, stop and inspect designs in the browser; a (?) on every box, each figure with what it shows and why, a Help view with a glossary and every cited paper | `python -m tarang.gui` (or `tarang-gui`) |
+| Figure styles | Every figure with its numbers (CSV, JSON), drawn for the screen, an IEEE paper, your journal's widths or slides; redrawn later in any style without a simulation | `run.figure_style`; `python -m tarang.figures restyle` |
 
 ---
 
@@ -516,11 +524,17 @@ tarang/                 the Python package
 ├── grating_coupler/    GratingCoupler, nested sampler
 ├── edge_coupler/       EdgeCoupler, taper sweep
 ├── utilities/          cloud runs (cache, cost guard), samplers, plotting
-├── design/             python -m tarang.design: the guided design tool
+├── design/             python -m tarang.design: the guided design tool (templates/: the
+│                       worked example designs, shipped with the package)
+├── gui/                python -m tarang.gui: the browser GUI (help.py, figure_notes.py)
+├── figures.py          saving figures with their numbers; styles; restyle
+├── info.py             python -m tarang.info: versions and cited works
+├── references.json     every work TARANG takes a number, a model or a method from
 └── migrate.py          updates scripts written for the old layout
-examples/               notebooks and nested_sampling_example.py
+examples/               notebooks, nested_sampling_example.py, the example designs
+validation/             checks against published devices and solvers
 tests/                  test suite (tests/README.md)
-docs/                   figures
+docs/                   user guide, release steps, figures
 ```
 
 Builders in `tarang.geometries` return a wrapper holding the `td.Simulation` on `.sim`; the
@@ -537,6 +551,59 @@ python -m tarang.migrate path/to/your/scripts --write    # apply
 ```
 
 ---
+
+## Command-line programs
+
+Installing TARANG adds four programs (each also runs as `python -m ...`):
+
+| Program | Same as | What it does |
+|---|---|---|
+| `tarang-gui` | `python -m tarang.gui` | the design GUI in your browser |
+| `tarang-design` | `python -m tarang.design` | the guided design in a terminal (`--help` lists every option) |
+| `tarang-figures` | `python -m tarang.figures` | `restyle <design> --style paper\|custom\|slides\|screen`: redraw a design's figures |
+| `tarang-info` | `python -m tarang.info` | versions, optional parts, where the Tidy3D key comes from (never the key); `--references` lists every cited work |
+
+## Figures in any style
+
+Every figure is written with its plotted numbers (`<name>_data.csv`, maps in `_data.npz`) and
+its labels, versions and settings (`<name>_meta.json`), so it can be redrawn in any plotting
+program. TARANG draws it in one of four styles (`run.figure_style`): `screen` (as drawn),
+`paper` (IEEE column widths 3.5 / 7.16 in, 7–9 pt, panel letters, captions in the JSON,
+dashes where colours would print as one grey), `custom` (the paper rules at your journal's
+widths, `run.figure_widths_in`) and `slides` (16:9, large text). From v0.2.0 each figure is
+also kept as drawn, so a whole design is redrawn in another style later from the same
+numbers, free: the GUI's **Figure style** and **Redraw**, or
+
+```bash
+python -m tarang.figures restyle design_runs/my_ring --style paper
+```
+
+Details: [USER_GUIDE, Figures for a paper](docs/USER_GUIDE.md).
+
+## Reproducible results
+
+- **Every setting in one file.** `design.toml` holds every setting with its explanation;
+  `python -m tarang.design --config design.toml --yes` repeats the design.
+- **Every stage keyed on its settings.** A stage reruns only when a setting it depends on
+  changes; cloud results are found again by the content of the simulation, so a repeat costs
+  nothing.
+- **Grid snapping.** Two grids one nanometre apart, averaged, make the dispersion independent
+  of where the grid falls (better than 1 ps/(nm·km) between computers).
+- **Versions with every figure.** Each `<name>_meta.json` records the TARANG, Tidy3D, NumPy
+  and Python versions; the report and the benchmark pack do too.
+- **A benchmark pack** (`benchmark_pack/`) holds what another solver needs to repeat every
+  number, with a table to fill in.
+- **Tests on every change.** Linux and Windows, Python 3.11–3.13, a lint check, and a build
+  of the package installed into a clean environment ([tests/README.md](tests/README.md)).
+
+## Getting help
+
+- **In the GUI:** a (?) beside every box explains it; every figure says what it shows and why
+  it is there; **Help** (left) has a getting-started page, a glossary, every cited paper with
+  a link, and this installation's versions to paste into a report.
+- **A problem:** [open an issue](https://github.com/loqm/tarang/issues/new/choose) with the
+  output of `python -m tarang.info`.
+- **Security:** your API key and the kept figures, in [SECURITY.md](SECURITY.md).
 
 ## Known limitations
 
@@ -611,8 +678,8 @@ python -m tarang.migrate path/to/your/scripts --write    # apply
 ## Contributing, citing, licence
 
 **Contributing:** [CONTRIBUTING.md](CONTRIBUTING.md) (setup, review rules, conventions, adding
-a material or device); every pull request runs the tests on Linux and Windows
-([tests/README.md](tests/README.md)). Release steps (tag, wheel, later PyPI):
+a material or device); every pull request runs the tests on Linux and Windows, Python 3.11 to
+3.13, and a lint check (`ruff check tarang tests`) ([tests/README.md](tests/README.md)). Release steps (tag, wheel, later PyPI):
 [docs/RELEASING.md](docs/RELEASING.md).
 
 **Citing:** If you use TARANG in your research, please cite our preprint
@@ -632,7 +699,9 @@ used (see [CITATION.cff](CITATION.cff) or **Cite this repository** on GitHub):
 }
 ```
 Also cite the material data you used
-([SOURCES.md](tarang/media/data/SOURCES.md)), [Tidy3D](https://docs.flexcompute.com/projects/tidy3d/),
+([SOURCES.md](tarang/media/data/SOURCES.md); every work TARANG takes a number from is in
+[tarang/references.json](tarang/references.json), shown under **Help** in the GUI and by
+`python -m tarang.info --references`), [Tidy3D](https://docs.flexcompute.com/projects/tidy3d/),
 and for nested sampling [dynesty](https://dynesty.readthedocs.io/) (Speagle, *MNRAS* **493**,
 3132 (2020)) or MultiNest (Feroz, Hobson & Bridges, *MNRAS* **398**, 1601 (2009)), and
 [GetDist](https://getdist.readthedocs.io/) for posterior plots.

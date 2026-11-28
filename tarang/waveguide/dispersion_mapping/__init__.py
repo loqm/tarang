@@ -10,7 +10,8 @@ repository root, e.g.::
 Python API::
 
     from tarang.waveguide.dispersion_mapping import solve_point
-    r = solve_point(0.70, 1.00, steps=70)                     # air-clad Si3N4 on SiO2
+    r = solve_point(0.70, 1.00, steps=70)                     # air-clad Si3N4 on SiO2 (the default core)
+    r = solve_point(0.40, 1.20, core="ta2o5", wl0=1.064)      # any core in media.json, or a CSV
     r = solve_point(0.74, 1.425, cladding="sio2")    # oxide-clad
     r = solve_point(0.70, 1.00, n_shift=+0.02)                # index-uncertainty study
 

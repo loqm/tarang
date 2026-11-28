@@ -51,10 +51,107 @@ def _start_picture(cfg) -> str:
     return il.ring_bus() if _goal(cfg) == "comb_ring" else il.spirals()
 
 
+def preview_size(cfg) -> tuple[float, float]:
+    """H x W to draw the stack at before the map has chosen one: the chosen or fixed values,
+    else the middle of the default map ranges."""
+    H = cfg.cross_section.height_um or cfg.stack.core_height_um
+    W = cfg.cross_section.width_um
+    if not (H and W):
+        from tarang.design.stages import _heights_default, _widths_default
+        hs, ws = _heights_default(cfg), _widths_default(cfg)
+        H = H or hs[len(hs) // 2]
+        W = W or ws[len(ws) // 2]
+    return float(H), float(W)
+
+
 def _xs_picture(cfg) -> str:
-    H = cfg.cross_section.height_um or cfg.stack.core_height_um or 0.7
-    W = cfg.cross_section.width_um or 1.0
-    return il.cross_section(float(H), float(W), float(cfg.stack.box_height_um), cfg.materials.cladding)
+    from tarang.design.config import profile_of
+    H, W = preview_size(cfg)
+    return il.cross_section(H, W, float(cfg.stack.box_height_um), cfg.materials.cladding,
+                            cfg.materials.core, cfg.materials.box, profile_of(cfg))
+
+
+# ------------------------------------------------------------------ materials and shape
+OTHER = "other (media.json key or CSV path)"
+
+#: the cross-section shapes the start step offers, and the [stack] settings each one uses
+SHAPES = {
+    "strip": ("Strip (fully etched)", ()),
+    "rib": ("Rib (partial etch: a slab of core material across the chip)", ("slab_um",)),
+    "pedestal": ("Strip on a slab of core material (finite width)", ("slab_um", "slab_width_um")),
+    "recess": ("Strip on a BOX pedestal (BOX etched beside the core, optional undercut)",
+               ("box_recess_um", "box_undercut_um", "pedestal_material")),
+}
+
+
+def material_options(role: str) -> list[str]:
+    """Registry keys for a material picker ('core', 'box' or 'cladding'), then OTHER."""
+    from tarang.media.materials import known
+    keys = [k for k in known() if k != "air"]
+    if role == "cladding":
+        keys = ["air"] + [k for k in keys if k.startswith("sio2")] + \
+            [k for k in keys if not k.startswith("sio2")]
+    elif role == "box":
+        keys = [k for k in keys if k.startswith("sio2")] + [k for k in keys if not k.startswith("sio2")]
+    return keys + [OTHER]
+
+
+def material_caption(key, wl_um: float) -> str:
+    """One line on a material at the design wavelength: name, index, Kerr index,
+    transparency (each from the registry or the table; what is not recorded says so)."""
+    from tarang.media.materials import info, table_index
+    k = str(key or "").strip()
+    if k.lower() in {"air", "none", ""}:
+        return "Air: n = 1, no Kerr effect."
+    n = table_index(k, wl_um)
+    inf = info(k)
+    head = (inf.name if inf else k) + (f" · n = {n:.4f} at {wl_um:g} µm" if n else
+                                       " · index table not found")
+    if inf is None:
+        return head + " · not in the material registry: n2 and dn/dT come from your settings."
+    bits = [head, f"n2 = {inf.n2_m2_w:.2g} m²/W" if inf.n2_m2_w else "n2 not recorded"]
+    if inf.transparent_um:
+        lo, hi = inf.transparent_um
+        bits.append(f"transparent {lo:g}–{hi:g} µm"
+                    + ("" if lo <= wl_um <= hi else " (the design wavelength is outside!)"))
+    return " · ".join(bits)
+
+
+def shape_of(cfg) -> str:
+    """Which of SHAPES the design's [stack] settings are."""
+    from tarang.design.config import profile_of
+    p = profile_of(cfg)
+    if p.recess_um or p.undercut_um or p.pedestal:
+        return "recess"
+    if p.slab_um:
+        return "rib" if p.slab_width_um is None else "pedestal"
+    return "strip"
+
+
+def shape_values(shape: str, given: dict) -> dict:
+    """The [stack] settings of a shape: the ones it uses from ``given`` ({key: value}), the
+    others back to a plain strip's values, so switching shape leaves nothing behind."""
+    plain = dict(slab_um=0.0, slab_width_um=None, box_recess_um=0.0, box_undercut_um=0.0,
+                 pedestal_material="")
+    used = SHAPES[shape][1]
+    return {f"stack.{k}": (given.get(k, plain[k]) if k in used else plain[k]) for k in plain}
+
+
+def shape_problem(values: dict, H: float, W: float, box: float) -> str:
+    """'' or why the stack settings in ``values`` ({"stack.x": v}) cannot be built for an
+    H x W core (Profile.check; a pedestal material must be a known key or a CSV)."""
+    from tarang.waveguide.dispersion_mapping.profile import Profile
+    v = {k.split(".", 1)[1]: x for k, x in values.items()}
+    p = Profile(slab_um=float(v.get("slab_um") or 0.0),
+                slab_width_um=None if v.get("slab_width_um") in (None, "") else float(v["slab_width_um"]),
+                recess_um=float(v.get("box_recess_um") or 0.0),
+                undercut_um=float(v.get("box_undercut_um") or 0.0),
+                pedestal=str(v.get("pedestal_material") or ""))
+    try:
+        p.check(W, H, box)
+    except ValueError as err:
+        return str(err)
+    return ""
 
 
 STEPS: list[Step] = [
@@ -67,7 +164,8 @@ STEPS: list[Step] = [
          picture=_start_picture),
     Step("materials", "Materials", ("materials",),
          "Refractive index of every material over the band, fitted for the solvers (local, free, "
-         "seconds).", ["run.band_um"], r"^1[a-z]?_", lambda c: il.materials()),
+         "seconds).", ["run.band_um"], r"^1[a-z]?_",
+         lambda c: il.materials(c.materials.core, c.materials.box, float(c.run.wavelength_um))),
     Step("cross_section", "Cross-section", ("cross_section",),
          "A map of core heights × widths (local mode solver, free, minutes). For a comb the "
          "waveguide needs anomalous dispersion and one guided TE mode; for test waveguides one "
@@ -823,7 +921,9 @@ def design_zip(run: Path) -> bytes:
             d = run / sub
             if d.exists():
                 for p in sorted(d.rglob("*")):
-                    if p.is_file():
+                    # kept figures (pickles) stay home: loading one runs code, so they are
+                    # only for redrawing your own runs
+                    if p.is_file() and not p.name.endswith("_fig.pickle"):
                         z.write(p, f"{run.name}/{p.relative_to(run).as_posix()}")
         res = run / "results"                      # the dispersion-engineering suite (no raw data)
         if res.exists():

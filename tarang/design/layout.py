@@ -285,12 +285,25 @@ def export(ctx) -> dict:
         _teeth_shift(ctx, gv)
         ui.say("  Grating variants (grating_variants_*.gds; tooth and trench at the top of "
                "the core, the period):")
-        ui.table(gv, ["tag", "tooth_um", "trench_um", "period_um", "expected_peak_shift_nm"])
+        try:
+            rows, per_tooth = variant_rows(p, gv)
+        except ValueError as err:
+            ui.say(f"  Layout not written: {err}")
+            return dict(parameters=p, files=[str(f) for f in files], gds=None, error=str(err))
+        ui.table(rows, ["kind", "tag", "tooth_um", "trench_um", "period_um",
+                        "expected_peak_shift_nm"])
         with open(out / "grating_variants.csv", "w", newline="", encoding="utf-8") as f:
-            w = csv.DictWriter(f, fieldnames=list(gv[0]), lineterminator="\n")
+            w = csv.DictWriter(f, fieldnames=list(rows[0]), lineterminator="\n")
             w.writeheader()
-            w.writerows(gv)
+            w.writerows(rows)
         files.append(out / "grating_variants.csv")
+        if per_tooth:
+            ui.say("  Apodised variants: every tooth in grating_variants_apodised.csv (as drawn).")
+            with open(out / "grating_variants_apodised.csv", "w", newline="", encoding="utf-8") as f:
+                w = csv.DictWriter(f, fieldnames=list(per_tooth[0]), lineterminator="\n")
+                w.writeheader()
+                w.writerows(per_tooth)
+            files.append(out / "grating_variants_apodised.csv")
     lle = _lle(ctx)
     import importlib.util
     if importlib.util.find_spec("gdstk") is None:
@@ -501,9 +514,7 @@ def build_gds(p: dict, out: Path) -> list[Path]:
         g0 = x0 + Lt
         tl = p.get("grating_teeth_list") if kind == "apodised" else None
         if tl and (bias or dP):                        # scale positions, widen each tooth
-            k = P / P0
-            tl = [(a * k - (bias / 2 if i else 0.0), b * k + (bias / 2 if not i else bias))
-                  for i, (a, b) in enumerate(tl)]
+            tl = variant_teeth(tl, P0, bias, dP)
         elif bias and p.get("grating_etch") == "full":
             # uniform full etch: tooth i spans [i P - bias / 2, i P + ff0 P + bias / 2]; the first
             # tooth joins the taper, so only its right edge moves
@@ -674,6 +685,56 @@ def grating_variant_list(p: dict) -> list[dict]:
                              f"{v['trench_um']} um (layout.grating_tooth_bias_um / "
                              "grating_period_offsets_um too large)")
     return out
+
+
+def variant_teeth(teeth, P0: float, bias: float = 0.0, dP: float = 0.0) -> list:
+    """The apodised grating's teeth [(start, length), ...] (um, from the grating start) for a
+    mask variant, as drawn: positions and lengths scaled by the period change (P0 + dP) / P0,
+    then each tooth lengthened by ``bias`` (both edges by bias / 2; the first tooth joins the
+    taper, so only its right edge moves). ValueError when a tooth or a trench vanishes."""
+    k = (P0 + dP) / P0
+    out = [(a * k - (bias / 2 if i else 0.0), b * k + (bias / 2 if not i else bias))
+           for i, (a, b) in enumerate(teeth)]
+    for i, (a, b) in enumerate(out):
+        if b <= 0:
+            raise ValueError(f"apodised grating variant: tooth {i + 1} vanishes ({b:.4f} um)")
+        if i + 1 < len(out) and out[i + 1][0] - (a + b) <= 0:
+            raise ValueError(f"apodised grating variant: the trench after tooth {i + 1} closes "
+                             f"({out[i + 1][0] - (a + b):.4f} um)")
+    return out
+
+
+def variant_rows(p: dict, gv: list[dict]) -> tuple[list[dict], list[dict]]:
+    """grating_variants.csv and grating_variants_apodised.csv for the mask's coupler kinds.
+
+    Uniform gratings: one row per variant with its tooth, trench and period. Apodised
+    gratings have no single tooth or period: their rows give the change (tooth bias, period
+    offset and the scale factor of every position), and the second table every tooth of
+    every variant exactly as the GDS draws it (``variant_teeth``)."""
+    kinds = {k for _, k in (p.get("couplers") or [])} or {"uniform"}
+    teeth = p.get("grating_teeth_list")
+    rows, per_tooth = [], []
+    if "uniform" in kinds or not teeth:
+        rows += [dict(kind="uniform", **v) for v in gv]
+    if "apodised" in kinds and teeth:
+        P0 = float(p["grating_period_um"])
+        for v in gv:
+            tl = variant_teeth(teeth, P0, v["bias_um"], v["period_offset_um"])
+            rows.append(dict(kind="apodised", tag=v["tag"], bias_um=v["bias_um"],
+                             period_offset_um=v["period_offset_um"],
+                             period_um=None, tooth_um=None, trench_um=None,
+                             expected_peak_shift_nm=v["expected_peak_shift_nm"],
+                             position_scale=round((P0 + v["period_offset_um"]) / P0, 6),
+                             teeth_file="grating_variants_apodised.csv"))
+            for i, (a, b) in enumerate(tl):
+                nxt = tl[i + 1][0] if i + 1 < len(tl) else None
+                per_tooth.append(dict(tag=v["tag"], tooth=i + 1, start_um=round(a, 4),
+                                      length_um=round(b, 4),
+                                      trench_after_um=None if nxt is None else round(nxt - a - b, 4)))
+    keys = []
+    for r in rows:
+        keys += [k for k in r if k not in keys]
+    return [{k: r.get(k) for k in keys} for r in rows], per_tooth
 
 
 def _arc(cx, cy, r, a0, a1, n=None):

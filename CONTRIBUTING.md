@@ -52,6 +52,10 @@ The suite never contacts Tidy3D unless you pass `--run-cloud`: a fake web API in
 - TARANG's own deprecation warnings are errors in the test suite, so internal code cannot
   use an old name.
 
+**Lint.** `ruff check tarang tests` (errors only: syntax, undefined names, unused imports and
+variables; settings in `pyproject.toml`) runs on every pull request; `ruff check --fix` mends
+most findings.
+
 ## Conventions
 
 **Names.** Packages and modules `lower_case`, classes `CapWords`, functions and arguments
@@ -86,6 +90,13 @@ which may also print their results.
 
 **Changelog.** Add a line under the unreleased version in `CHANGELOG.md` for every change
 a user would notice.
+
+**GUI.** Every input, choice and check box gets a `help=` text (a test checks it); a new
+figure gets an entry in `tarang/gui/figure_notes.py` (what it shows, why it is there); a new
+number taken from a paper gets an entry in `tarang/references.json` (a test checks that every
+DOI cited in the material registry and the assumptions is listed). Optional dependencies
+(Streamlit, gdstk, ...) are imported inside `try` or inside functions, so the core package
+imports without them (the installed-package check tests this).
 
 ## Results and cloud credits
 

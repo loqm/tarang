@@ -39,10 +39,18 @@ class Run:
     figure_formats: list = _f(["png", "pdf"], "Figure files to write: png (raster), pdf and/or svg "
                                               "(vector, for papers and slides)")
     figure_dpi: int = _f(300, "Resolution of png figures", "dpi")
-    figure_style: str = _f("screen", "Figure look: 'screen' (as drawn, for the GUI and "
-                                     "slides) or 'paper' (8 pt text, thinner lines, 3.4 in "
-                                     "wide for one column of panels, 7 in otherwise; written "
-                                     "to figures_paper/)")
+    figure_style: str = _f("screen", "Figure look: 'screen' (as drawn, for the GUI); 'paper' "
+                                     "(IEEE sizes: 3.5 in wide for one column of panels, "
+                                     "7.16 in otherwise, 7-9 pt text, dashes where colours "
+                                     "print as one grey; figures_paper/); 'custom' (the "
+                                     "paper rules at figure_widths_in; figures_custom/); "
+                                     "'slides' (6 / 12 in, 13-18 pt text, thick lines; "
+                                     "figures_slides/). Any run can be redrawn in another "
+                                     "style later, free (GUI: Figures; python -m "
+                                     "tarang.figures)")
+    figure_widths_in: list = _f([3.5, 7.16], "Widths of the 'custom' style: one column of "
+                                             "panels, and wider figures (your journal's "
+                                             "column and page widths)", "in")
     figure_data: bool = _f(True, "Save each figure's plotted numbers (<name>_data.csv, maps "
                                  "in <name>_data.npz) and its labels, versions and settings "
                                  "(<name>_meta.json) next to it, to redraw it anywhere")
@@ -591,6 +599,13 @@ def range_problem(dotted: str, value) -> str:
 def implausible(cfg: "DesignConfig") -> dict[str, str]:
     """{"section.key": why} for every setting outside its plausible range."""
     out = {}
+    from tarang.figures import STYLES
+    if cfg.run.figure_style not in STYLES:
+        out["run.figure_style"] = f"one of {', '.join(STYLES)}"
+    w = list(cfg.run.figure_widths_in or [])
+    if len(w) != 2 or not all(isinstance(x, (int, float)) for x in w) or \
+            not (1.0 <= w[0] <= w[1] <= 20.0):
+        out["run.figure_widths_in"] = "two widths in inches, one column first (1-20 in)"
     for dotted in RANGES_UM:
         sec, key = dotted.split(".")
         msg = range_problem(dotted, getattr(getattr(cfg, sec), key))

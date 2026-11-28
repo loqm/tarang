@@ -1,0 +1,24 @@
+name: Bug report
+description: Something in TARANG does not work as described
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you did (the step, the command or the GUI page), what you expected, and what happened instead. Paste the error message.
+    validations:
+      required: true
+  - type: textarea
+    id: env
+    attributes:
+      label: Installation
+      description: The output of `python -m tarang.info` (or the box under Help → About and problems in the GUI). It never shows your Tidy3D API key.
+      render: text
+    validations:
+      required: true
+  - type: textarea
+    id: files
+    attributes:
+      label: Design files (optional)
+      description: The design's `design.toml` and the end of its `log.txt` help most. Leave out anything you do not want public.
