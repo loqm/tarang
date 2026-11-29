@@ -7,7 +7,13 @@ breaking changes; they are announced here first).
 
 ## [Unreleased]
 
-Work towards v0.2.0: TARANG for any isotropic strip-waveguide platform, not Si3N4 only.
+## [0.2.0] - 2026-11-29
+
+TARANG for any isotropic material, not Si3N4 only: materials from refractive-index data, the
+full-vectorial nonlinear coefficient, rib, recessed and pedestal cross-sections, a GUI that
+explains every input and figure, figures in any style from the same results, and the
+pre-v0.1.0 names removed. Existing designs keep their results: no stage key changes, so
+nothing reruns.
 
 ### Added
 - **Full-vectorial nonlinear coefficient** (`[assumptions] gamma_model = "vectorial"`, the
@@ -114,6 +120,12 @@ Work towards v0.2.0: TARANG for any isotropic strip-waveguide platform, not Si3N
   from their fields, for records from v0.2.0 on.
 - **`grating_variants_apodised.csv`:** every tooth of every apodised mask variant as drawn.
 
+- **Two more example designs** (`examples/`, also offered under **New design** in the GUI):
+  `design_ta2o5_1064.toml`, a Ta2O5 ring at 1064 nm with grating couplers (index from
+  Black et al. 2021, n2 from Jung et al. 2021, HI 1060 fibre; the film thickness left open,
+  so the map covers heights and widths), and `design_sin1550_rib.toml`, a Si3N4 rib
+  waveguide at 1550 nm (800 nm film, 150 nm slab).
+
 ### Changed
 - **Paper figures at IEEE sizes and readable in greyscale** (`run.figure_style = "paper"`):
   3.5 in for one column of panels and 7.16 in otherwise (was 3.4 and 7 in), text 7-9 pt by
@@ -151,7 +163,31 @@ Work towards v0.2.0: TARANG for any isotropic strip-waveguide platform, not Si3N
   needs it stops with a message naming the setting, instead of using Si3N4's. The
   assumptions table shows each value's source.
 
+### Removed
+- **The pre-v0.1.0 names**, as announced in v0.1.0. Since v0.1.0 they worked with a
+  `DeprecationWarning`; now using one stops with an error that names its replacement
+  (`TypeError` for a keyword, `AttributeError` for an attribute, `ImportError` for a class,
+  `ValueError` for a nested-sampler key), for example: `keyword argument 'wavelength0' was
+  renamed 'wavelength_um' in TARANG v0.1.0, and the old name was removed in v0.2.0; use
+  'wavelength_um'.` In the grating coupler the old `substrate_medium` / `substrate_height`
+  point to `handle_medium` / `handle_height` (the Si handle), never to the BOX. The full
+  list is in [Upgrading from pre-0.1.0 code](#upgrading-from-pre-010-code).
+- **`port_buffer_um`** of `geometries.resonator_arc.get_active_simulation`: use
+  `input_monitor_distance_um`, `output_monitor_distance_um` and
+  `source_boundary_offset_um`; the error says so.
+
 ### Fixed
+- **A rib waveguide counted its slab's modes as guided.** With a slab across the chip
+  (`[stack] slab_um`, no `slab_width_um`), the slab's own modes (n_eff between the BOX index
+  and the slab's TE index) were counted as guided modes of the core, so every rib looked
+  multimode and the map showed no target region. A mode now counts as guided only above the
+  slab's fundamental TE index plus 0.001 (`Profile.lateral_cutoff`; below the slab index a
+  mode leaks sideways into the slab, TM-like modes included: Webster et al., IEEE Photon.
+  Technol. Lett. 19, 429 (2007); the solved slab modes sit up to about 1e-4 above the
+  analytic index). Records of a rib keep the slab index as `n_slab_TE`, and `n_cut` is
+  that value plus 0.001. Strips,
+  pedestals (a finite slab) and BOX recesses are unchanged, and so is every stage key: a
+  rib map made with phase B to E code is recounted when its cross-section stage runs again.
 - **Mesh-check figures mixed up one- and two-sided grid snapping.** A geometry checked
   with the grid snapped onto the core faces (one solve, as before v0.1.5) and snapped
   two-sided (the mean of lines just inside and just outside) got the same legend label in
@@ -1168,6 +1204,20 @@ python -m tarang.migrate path/to/your/scripts --write    # apply
 | `import gratingCoupler`, `edgeCoupler`, `ringResonator` | `tarang.grating_coupler`, `tarang.edge_coupler`, `tarang.ring_resonator` |
 | `python -m waveguide.dispersion_mapping.sweep` | `python -m tarang.waveguide.dispersion_mapping.sweep` |
 
+**Names.** These worked with a `DeprecationWarning` from v0.1.0 and were removed in
+v0.2.0; using one now stops with an error that names the new one.
+
+| Old name | New name |
+|---|---|
+| `edgeCoupler`, `ringResonator`, `halfringResonator`, `partialRingResonator`, `resonatorArc` | `EdgeCoupler`, `RingResonator`, `HalfRingResonator`, `PartialRingResonator`, `ResonatorArc` |
+| `sub_medium`, `substrate_medium` (waveguide, edge coupler, rings, arc) | `box_medium` |
+| `substrate_height` (waveguide, edge coupler, rings) | `box_height` |
+| `substrate_medium`, `substrate_height` (grating coupler: the Si handle) | `handle_medium`, `handle_height` |
+| `cladding_medium`, `cladding_height` | `top_cladding_medium`, `top_cladding_height` |
+| `wavelength0`, `wavelength0_um` | `wavelength_um` |
+| `fine_min_steps_per_wvl`, `coarse_min_steps_per_wvl` | `fine_steps_per_wvl`, `coarse_steps_per_wvl` |
+| `port_buffer_um` (resonator arc) | `input_monitor_distance_um`, `output_monitor_distance_um`, `source_boundary_offset_um` |
+
 **Example results.** The example notebooks are now in `examples/` and save their results
 in `examples/example_results/`. If you ran them before, move your old `example_results/`
 folder into `examples/` so that their cached cloud results are reused rather than run
@@ -1197,7 +1247,10 @@ Cached results from before v0.1.0 are reused automatically when the stored simul
 matches the new one exactly; otherwise TARANG explains what differs and runs again. Old
 result folders are never modified or deleted.
 
-[Unreleased]: https://github.com/loqm/tarang/compare/v0.1.2...HEAD
+[Unreleased]: https://github.com/loqm/tarang/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/loqm/tarang/compare/v0.1.5...v0.2.0
+[0.1.5]: https://github.com/loqm/tarang/compare/v0.1.3...v0.1.5
+[0.1.3]: https://github.com/loqm/tarang/compare/v0.1.2...v0.1.3
 [0.1.2]: https://github.com/loqm/tarang/compare/v0.1.1...v0.1.2
 [0.1.1]: https://github.com/loqm/tarang/compare/v0.1.0...v0.1.1
 [0.1.0]: https://github.com/loqm/tarang/releases/tag/v0.1.0

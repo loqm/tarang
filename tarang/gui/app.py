@@ -89,8 +89,9 @@ def sidebar(root_default: str):
         from tarang.design import templates_dir
         ex = sorted(templates_dir().glob("design_*.toml"))      # shipped with the package
         pick = st.selectbox("Start from", ["defaults"] + [e.name for e in ex],
-                            help="Defaults, or one of the worked examples (the paper's "
-                                 "Si3N4 designs at 1550 and 780 nm) to start from.")
+                            help="Defaults, or one of the worked examples to start from: "
+                                 "Si3N4 rings at 1550 and 780 nm (the paper's designs), a "
+                                 "Si3N4 rib waveguide at 1550 nm, a Ta2O5 ring at 1064 nm.")
         if st.button("Create"):
             try:
                 example = None if pick == "defaults" else next(e for e in ex if e.name == pick)

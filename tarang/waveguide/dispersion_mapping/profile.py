@@ -22,6 +22,11 @@ BOX recess with undercut (``recess_um``, ``undercut_um``, ``pedestal``)
 
 The two cannot be combined in one cross-section (v0.2.0).
 
+Guided modes: with a slab across the chip, a mode counts as guided only above the slab's
+own fundamental TE index (plus ``SLAB_TOL``: ``Profile.lateral_cutoff``); below it, it
+leaks sideways into the slab. Otherwise the cutoff is the BOX or top-cladding index, as
+for a strip.
+
 Grid snapping: every new face gets grid lines, as the core's faces do: the slab's top face
 (and edges when it is finite), the recess floor and the pedestal walls.
 
@@ -32,7 +37,8 @@ of the film (finite slab), its outline moved in by the undercut (or out to the s
 and the holes between features (the inside of a ring) moved the other way. The 2D grating
 runs are invariant across the width, so the lateral profile does not enter them.
 
-Exposes: Profile, apply(), apply_3d(), from_args(), add_args(), as_args().
+Exposes: Profile, apply(), apply_3d(), from_args(), add_args(), as_args(),
+slab_te_index().
 """
 from __future__ import annotations
 
@@ -92,6 +98,31 @@ class Profile:
                          + (f", {self.pedestal} pedestal" if self.pedestal else ""))
         return "; ".join(parts)
 
+    def slab_index(self, n_core: float, n_below: float, n_above: float,
+                   wavelength_um: float) -> Optional[float]:
+        """Effective index of the fundamental TE mode of the slab beside a rib, when the
+        slab runs across the chip (``slab_width_um`` empty); None without such a slab, or
+        for a slab below its own cutoff (it then guides nothing)."""
+        if not self.slab_um or self.slab_width_um is not None:
+            return None
+        try:
+            return slab_te_index(n_core, n_below, n_above, float(self.slab_um), wavelength_um)
+        except ValueError:
+            return None
+
+    def lateral_cutoff(self, n_core: float, n_below: float, n_above: float,
+                       wavelength_um: float) -> Optional[float]:
+        """Lowest effective index of a guided mode of a rib: the slab's TE index
+        (``slab_index``) plus ``SLAB_TOL``. A mode of the rib below the slab's TE index
+        leaks sideways into the slab, so it is not guided: TE-like modes into the TE slab
+        mode, and TM-like modes too (lateral leakage, Webster et al., IEEE Photon. Technol.
+        Lett. 19, 429 (2007), which a few "magic" widths avoid; TARANG counts them as not
+        guided). The slab's own modes, which the mode solver also returns, sit at the slab
+        index or up to about 1e-4 above it (mesh and material fit); ``SLAB_TOL`` keeps them
+        out. None without a slab across the chip."""
+        n = self.slab_index(n_core, n_below, n_above, wavelength_um)
+        return None if n is None else n + SLAB_TOL
+
     def record(self) -> Optional[dict]:
         """The dict stored with a result; None for a plain strip (records unchanged)."""
         return None if self.is_default else asdict(self)
@@ -99,6 +130,43 @@ class Profile:
     @classmethod
     def from_record(cls, d) -> "Profile":
         return cls() if not d else cls(**{k: d[k] for k in asdict(cls()) if k in d})
+
+
+#: Above the slab's TE index, an index that a rib's mode must exceed to count as guided.
+#: The slab's own modes in a solved cross-section come out at the analytic slab index or
+#: up to about 1e-4 above it (e.g. 1.46124 against 1.46117 for 150 nm of Si3N4 at 1550 nm,
+#: 50 steps/wavelength); a rib mode within 1e-3 of the slab index spreads about 5 um
+#: sideways (lambda / (2 pi sqrt(n^2 - n_slab^2))), past the solved domain.
+SLAB_TOL = 1e-3
+
+
+def slab_te_index(n_core: float, n_below: float, n_above: float, thickness_um: float,
+                  wavelength_um: float) -> float:
+    """Effective index of the fundamental TE mode of an asymmetric three-layer slab: the
+    root of kappa d = atan(g_b / kappa) + atan(g_a / kappa), with kappa = k0 sqrt(n_core^2 -
+    n^2) and g_x = k0 sqrt(n^2 - n_x^2). ValueError below cutoff."""
+    import math
+    k0 = 2 * math.pi / wavelength_um
+    n_clad = max(n_below, n_above)
+    if n_core <= n_clad:
+        raise ValueError("core index must exceed both claddings")
+
+    def f(n):
+        kap = k0 * math.sqrt(n_core ** 2 - n ** 2)
+        gb = k0 * math.sqrt(n ** 2 - n_below ** 2)
+        ga = k0 * math.sqrt(n ** 2 - n_above ** 2)
+        return kap * thickness_um - math.atan(gb / kap) - math.atan(ga / kap)
+
+    lo, hi = n_clad + 1e-12, n_core - 1e-12
+    if f(lo) <= 0:
+        raise ValueError("slab is below cutoff")
+    for _ in range(200):                      # bisection: f decreases with n
+        mid = 0.5 * (lo + hi)
+        if f(mid) > 0:
+            lo = mid
+        else:
+            hi = mid
+    return 0.5 * (lo + hi)
 
 
 def of_record(r: dict) -> Profile:

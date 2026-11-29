@@ -136,7 +136,8 @@ def main():
     #    the example designs, the cited works, the command-line programs, the info report
     from tarang.design import templates_dir
     names = sorted(p.name for p in templates_dir().glob("design_*.toml"))
-    check("example designs shipped", names == ["design_sin1550.toml", "design_sin780.toml"],
+    check("example designs shipped", names == ["design_sin1550.toml", "design_sin1550_rib.toml",
+                                               "design_sin780.toml", "design_ta2o5_1064.toml"],
           ", ".join(names))
     from tarang import info
     n_refs = sum(len(g["refs"]) for g in info.references())

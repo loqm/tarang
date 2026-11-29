@@ -434,6 +434,12 @@ def solve_point(height: float, width: float, *, wl0: float = 1.55, span: float =
     n_sub = n_of(medium_for(substrate, lo, hi), wl0)
     n_top = 1.0 if is_air(cladding) else n_of(medium_for(cladding, lo, hi), wl0)
     n_cut = max(n_sub, n_top)
+    n_slab = None
+    if profile is not None and not profile.is_default:      # a rib: the slab beside it
+        args = (n_of(medium_for(core, lo, hi), wl0), n_sub, n_top, wl0)
+        n_slab = profile.slab_index(*args)
+        if n_slab is not None:
+            n_cut = max(n_cut, profile.lateral_cutoff(*args))
     modes = []
     for n, tf, fam, both in raw_modes:
         d = dict(neff=round(n, 5), te_frac=round(tf, 3), pol=_pol(tf), family=fam,
@@ -479,4 +485,6 @@ def solve_point(height: float, width: float, *, wl0: float = 1.55, span: float =
     )
     if profile is not None and not profile.is_default:
         rec["profile"] = profile.record()           # plain strips: records as before
+        if n_slab is not None:
+            rec["n_slab_TE"] = round(n_slab, 5)     # a rib: n_cut = this + SLAB_TOL
     return rec

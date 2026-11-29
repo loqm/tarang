@@ -115,6 +115,43 @@ def test_rib_slab_is_core_material_across_the_chip():
     assert (None, None, 0.1) in list(sim.grid_spec.snapping_points)
 
 
+def test_slab_te_index_matches_the_design_formula():
+    from tarang.design.physics import slab_te_index as design_slab
+    from tarang.waveguide.dispersion_mapping.profile import slab_te_index
+    for args in [(1.996, 1.444, 1.0, 0.15, 1.55), (2.06, 1.45, 1.45, 0.3, 1.064),
+                 (3.48, 1.444, 1.0, 0.09, 1.55)]:
+        assert slab_te_index(*args) == pytest.approx(design_slab(*args), abs=1e-12)
+    assert 1.444 < slab_te_index(1.996, 1.444, 1.0, 0.15, 1.55) < 1.996
+
+
+def test_rib_cutoff_is_the_slab_te_index_only_for_a_slab_across_the_chip():
+    """Phase F fix: with a slab across the chip, the slab's own modes (n_eff between the BOX
+    index and the slab's TE index) were counted as guided modes of the rib, so every rib
+    looked multimode. A rib mode is guided only above the slab's TE index."""
+    from tarang.waveguide.dispersion_mapping.profile import SLAB_TOL, slab_te_index
+    args = (1.996, 1.444, 1.0, 1.55)
+    n_slab = slab_te_index(1.996, 1.444, 1.0, 0.15, 1.55)
+    assert Profile(slab_um=0.15).slab_index(*args) == pytest.approx(n_slab)
+    assert Profile(slab_um=0.15).lateral_cutoff(*args) == pytest.approx(n_slab + SLAB_TOL)
+    assert Profile().lateral_cutoff(*args) is None                       # a strip
+    assert Profile(slab_um=0.15, slab_width_um=2.0).lateral_cutoff(*args) is None  # pedestal
+    assert Profile(recess_um=0.1, undercut_um=0.1).lateral_cutoff(*args) is None
+    assert Profile(slab_um=0.001).lateral_cutoff(1.5, 1.49, 1.0, 1.55) is None   # below cutoff
+
+
+def test_a_rib_does_not_count_its_slab_modes_as_guided():
+    r = dm.solve_point(0.8, 1.0, wl0=1.55, span=0.1, steps=20, num_modes=6, snap=True,
+                       profile=Profile(slab_um=0.15))
+    from tarang.waveguide.dispersion_mapping.profile import SLAB_TOL
+    assert r["n_cut"] == pytest.approx(r["n_slab_TE"] + SLAB_TOL, abs=1e-5)
+    assert r["n_slab_TE"] > 1.45
+    slab_like = [m for m in r["modes"] if 1.444 < m["neff"] < r["n_cut"]]
+    assert slab_like and not any(m["guided"] for m in slab_like)
+    assert r["guided_TE"] == sum(1 for n in r["neff_TE"] if n > r["n_cut"])
+    strip = dm.solve_point(0.8, 1.0, wl0=1.55, span=0.1, steps=20, num_modes=4, snap=True)
+    assert "n_slab_TE" not in strip and strip["n_cut"] == pytest.approx(1.444, abs=2e-3)
+
+
 def test_finite_slab_is_a_pedestal_of_core_material():
     sim = dm.build_sim(0.57, 1.56, wl0=1.55, steps=30, snap=True,
                        profile=Profile(slab_um=0.05, slab_width_um=2.0))

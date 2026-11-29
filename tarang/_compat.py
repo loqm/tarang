@@ -1,66 +1,77 @@
 """
 tarang._compat
 
-Keep pre-v0.1.0 names working for one release while pointing users to the new ones.
+Names from before v0.1.0 that were removed in v0.2.0. Since v0.1.0 they worked with a
+DeprecationWarning; now using one stops with an error that names its replacement, instead
+of Python's bare "unexpected keyword" or "no attribute".
 
-* ``renamed_params(old="new", ...)``: decorator for functions and methods.
-  Accepts the old keyword, warns, and passes it on under the new name. Passing
-  both old and new raises TypeError. Positional calls are unaffected: renamed
-  parameters keep their positions.
-* ``RenamedAttributes``: mixin for classes whose attributes were renamed.
-  Reading or writing an old attribute name warns and forwards to the new one.
-* ``deprecated_module_names(module_globals, {"oldName": "NewName"})``: returns a
-  module ``__getattr__`` (PEP 562), so ``from pkg import oldName`` still works
-  and warns.
+* ``renamed_params(old="new", ...)``: decorator for functions and methods. An old keyword
+  raises TypeError naming the new one. Positional calls are unaffected.
+* ``removed_params(name="what to use instead", ...)``: decorator for a keyword that has no
+  one-to-one replacement. It raises TypeError with the given hint.
+* ``RenamedAttributes``: mixin for classes whose attributes were renamed. Reading or
+  writing an old attribute name raises AttributeError naming the new one.
+* ``deprecated_module_names(module_globals, {"oldName": "NewName"})``: returns a module
+  ``__getattr__`` (PEP 562), so ``from pkg import oldName`` raises ImportError naming the
+  new class. (An AttributeError there would reach the user as Python's bare "cannot
+  import name".)
 
-All warnings are ``DeprecationWarning`` (Python hides these by default outside
-``__main__``; pytest and Jupyter show them). The old names will be removed in
-v0.2.0.
+Exposes: renamed_params, removed_params, RenamedAttributes, deprecated_module_names,
+removed_message.
 
-Exposes: renamed_params, RenamedAttributes, deprecated_module_names.
-
-The pre-v0.1.0 package names (``gratingCoupler`` etc.) and the top-level package
-layout are not aliased: ``python -m tarang.migrate`` rewrites old imports instead.
+The pre-v0.1.0 package names (``gratingCoupler`` etc.) and the top-level package layout
+are not aliased: ``python -m tarang.migrate`` rewrites old imports instead.
 """
 
 from __future__ import annotations
 
 import functools
-import warnings
 
-REMOVAL = "v0.2.0"
+RENAMED_IN = "v0.1.0"
+REMOVED_IN = "v0.2.0"
 
 
-def _warn(old: str, new: str, kind: str, stacklevel: int = 3) -> None:
-    warnings.warn(
-        f"{kind} '{old}' is deprecated and will be removed in TARANG {REMOVAL}; "
-        f"use '{new}' instead.",
-        DeprecationWarning,
-        stacklevel=stacklevel,
-    )
+def removed_message(kind: str, old: str, new: str) -> str:
+    """The error text for an old name: what it is now called, and since when."""
+    return (f"{kind} '{old}' was renamed '{new}' in TARANG {RENAMED_IN}, and the old name was "
+            f"removed in {REMOVED_IN}; use '{new}'.")
 
 
 # --------------------------------------------------------------------------- #
 # Keyword arguments
 # --------------------------------------------------------------------------- #
 def renamed_params(**old_to_new: str):
-    """Decorator: accept old keyword names as deprecated aliases of new ones."""
+    """Decorator: an old keyword name raises TypeError naming the new one."""
 
     def decorate(func):
         @functools.wraps(func)
         def wrapper(*args, **kwargs):
             for old, new in old_to_new.items():
                 if old in kwargs:
-                    if new in kwargs:
-                        raise TypeError(
-                            f"{func.__qualname__}() got both '{old}' (deprecated) and "
-                            f"'{new}'; pass only '{new}'."
-                        )
-                    _warn(old, new, "Keyword argument")
-                    kwargs[new] = kwargs.pop(old)
+                    raise TypeError(f"{func.__qualname__}(): "
+                                    + removed_message("keyword argument", old, new))
             return func(*args, **kwargs)
 
         wrapper.__renamed_params__ = dict(old_to_new)
+        return wrapper
+
+    return decorate
+
+
+def removed_params(**name_to_hint: str):
+    """Decorator: a removed keyword with no one-to-one replacement raises TypeError with a
+    hint on what to pass instead."""
+
+    def decorate(func):
+        @functools.wraps(func)
+        def wrapper(*args, **kwargs):
+            for name, hint in name_to_hint.items():
+                if name in kwargs:
+                    raise TypeError(f"{func.__qualname__}(): keyword argument '{name}' was "
+                                    f"removed in TARANG {REMOVED_IN}; {hint}")
+            return func(*args, **kwargs)
+
+        wrapper.__removed_params__ = dict(name_to_hint)
         return wrapper
 
     return decorate
@@ -70,7 +81,7 @@ def renamed_params(**old_to_new: str):
 # Attributes
 # --------------------------------------------------------------------------- #
 class RenamedAttributes:
-    """Mixin: map deprecated attribute names (``_renamed_attrs``) to new ones."""
+    """Mixin: old attribute names (``_renamed_attrs``) raise AttributeError naming the new."""
 
     _renamed_attrs: dict = {}
 
@@ -78,14 +89,14 @@ class RenamedAttributes:
         new = type(self)._renamed_attrs.get(name)
         if new is None:
             raise AttributeError(f"{type(self).__name__!r} object has no attribute {name!r}")
-        _warn(name, new, "Attribute")
-        return getattr(self, new)
+        raise AttributeError(f"{type(self).__name__}: "
+                             + removed_message("attribute", name, new))
 
     def __setattr__(self, name, value):
         new = type(self)._renamed_attrs.get(name)
         if new is not None:
-            _warn(name, new, "Attribute")
-            name = new
+            raise AttributeError(f"{type(self).__name__}: "
+                                 + removed_message("attribute", name, new))
         object.__setattr__(self, name, value)
 
 
@@ -93,14 +104,15 @@ class RenamedAttributes:
 # Module-level names (classes, functions)
 # --------------------------------------------------------------------------- #
 def deprecated_module_names(module_globals: dict, old_to_new: dict):
-    """Return a PEP 562 module ``__getattr__`` that serves old names with a warning."""
+    """Return a PEP 562 module ``__getattr__``: an old name raises ImportError naming the
+    new one; any other missing name raises the usual AttributeError."""
     module_name = module_globals.get("__name__", "?")
 
     def __getattr__(name):
         new = old_to_new.get(name)
         if new is None:
             raise AttributeError(f"module {module_name!r} has no attribute {name!r}")
-        _warn(f"{module_name}.{name}", f"{module_name}.{new}", "Name")
-        return module_globals[new]
+        raise ImportError(removed_message("name", f"{module_name}.{name}",
+                                          f"{module_name}.{new}"), name=name)
 
     return __getattr__

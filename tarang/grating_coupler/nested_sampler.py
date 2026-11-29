@@ -50,26 +50,20 @@ from tarang.utilities.corner_plot import plot_corner
 logger = get_logger(__name__)
 
 
-# Pre-v0.1.0 dictionary keys -> current names (accepted with a DeprecationWarning).
+# Pre-v0.1.0 dictionary keys -> current names (removed in v0.2.0: an old key is an error).
 _FIXED_KEYS = {"wavelength0_um": "wavelength_um", "cladding_height": "top_cladding_height",
                "substrate_height": "handle_height"}
 _MATERIAL_KEYS = {"sub_medium": "handle_medium", "cladding_medium": "top_cladding_medium"}
 
 
 def _renamed_keys(d: dict, old_to_new: dict, what: str) -> dict:
-    """Copy ``d`` with deprecated keys mapped to their new names."""
-    import warnings
+    """Copy ``d``; an old (pre-v0.1.0) key raises ValueError naming its new name."""
+    from tarang._compat import removed_message
 
-    out = dict(d)
     for old, new in old_to_new.items():
-        if old in out:
-            if new in out:
-                raise ValueError(f"{what} has both '{old}' (deprecated) and '{new}'; keep only '{new}'.")
-            warnings.warn(
-                f"{what} key '{old}' is deprecated and will be removed in TARANG v0.2.0; "
-                f"use '{new}' instead.", DeprecationWarning, stacklevel=3)
-            out[new] = out.pop(old)
-    return out
+        if old in d:
+            raise ValueError(f"{what}: " + removed_message("key", old, new))
+    return dict(d)
 
 
 class BudgetExceededError(Exception):

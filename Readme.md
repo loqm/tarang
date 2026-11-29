@@ -292,7 +292,7 @@ Below, `D` stands for your design's settings file, e.g. `design_runs/my_ring/des
 | To | Run |
 |---|---|
 | start a new design (asks everything) | `python -m tarang.design` |
-| start from an example | copy `examples/design_sin1550.toml` (or `design_sin780.toml`) to `design_runs/<name>/design.toml`, then `python -m tarang.design --config D` |
+| start from an example | copy `examples/design_sin1550.toml` (or `design_sin780.toml`, `design_sin1550_rib.toml` for a rib waveguide, `design_ta2o5_1064.toml` for Ta2O5 at 1064 nm) to `design_runs/<name>/design.toml`, then `python -m tarang.design --config D` |
 | see what a run would cost, running nothing that costs | `python -m tarang.design --config D --price-only` |
 | run, spending at most 1.5 FC in this session | `python -m tarang.design --config D --yes --spend-cap 1.5` |
 | test waveguides for propagation loss instead of a ring | in `D`: `run.goal = "loss_test"` (and `cross_section.height_um` / `width_um` to skip the map) |
@@ -610,8 +610,8 @@ Details: [USER_GUIDE, Figures for a paper](docs/USER_GUIDE.md).
 - **Fitted materials make fingerprints machine-specific.** Fits differ between operating
 
   systems in the last digits, so a cache copied between Windows and Linux is not reused.
-- **Deprecated names** (`ringResonator`, `sub_medium`, ...) work with a warning until v0.2.0
-
+- **Pre-v0.1.0 names** (`ringResonator`, `sub_medium`, ...) were removed in v0.2.0; using
+  one stops with an error that names the new one
   ([CHANGELOG.md](CHANGELOG.md#upgrading-from-pre-010-code)).
 - **Tidy3D 2.x only**, tested with 2.12. **MultiNest** is not available on Windows (dynesty is
 
@@ -671,7 +671,7 @@ Details: [USER_GUIDE, Figures for a paper](docs/USER_GUIDE.md).
 | `ValueError: sim_size_z (...) must exceed ...` | The vertical domain is smaller than box + core + cladding; enlarge `sim_size_z`. |
 | `Requested wl_range ...` (no data / beyond the data) | Pick a dataset that covers the band ([Materials](#materials)). |
 | A sweep returns instantly | Every point is cached; `force_rerun=True` recomputes. |
-| `DeprecationWarning: ... removed in TARANG v0.2.0` | Use the new name given in the message. |
+| `... was renamed '...' in TARANG v0.1.0, and the old name was removed in v0.2.0` | Use the new name given in the message ([the full list](CHANGELOG.md#upgrading-from-pre-010-code)). |
 
 ---
 
@@ -689,8 +689,8 @@ used (see [CITATION.cff](CITATION.cff) or **Cite this repository** on GitHub):
 
 ```bibtex
 @misc{tiwari2026tarang,
-  title         = {{TARANG: Toolkit for Automated Resonator Analysis and Nonlinear-comb Generation}},
-  author        = {Tiwari, Divyanshu and Sarkar Gupta, Esraaj},
+  title         = {{TARANG}: an open-source, cost-controlled design workflow for silicon nitride microcomb chips},
+  author        = {Tiwari, Divyanshu and Sarkar Gupta, Esraaj and Kumar, Anshuman},
   year          = {2026},
   eprint        = {2611.16469},
   archivePrefix = {arXiv},
