@@ -4,18 +4,20 @@ type: software
 title: "TARANG: Toolkit for Automated Resonator Analysis and Nonlinear-comb Generation"
 abstract: >-
   TARANG is a design and characterisation framework for integrated photonics built on
-  the Tidy3D FDTD and mode-solving backend. It covers material fitting, waveguide
-  dispersion engineering, ring resonators, grating and edge couplers, verified caching
-  of cloud simulations with cost control, and Bayesian (nested-sampling) design search.
+  the Tidy3D FDTD and mode-solving backend, for any isotropic material given by
+  refractive-index data. It covers material fitting, waveguide dispersion engineering
+  with strip, rib, recessed and pedestal cross-sections, the full-vectorial nonlinear
+  coefficient, ring resonators, grating and edge couplers, verified caching of cloud
+  simulations with cost control, and Bayesian (nested-sampling) design search.
 authors:
   - given-names: Divyanshu
     family-names: Tiwari
     affiliation: "Laboratory of Optics of Quantum Materials, Indian Institute of Technology Bombay"
   - given-names: Esraaj
     family-names: Sarkar Gupta
-    affiliation: "Laboratory of Optics of Quantum Materials, Indian Institute of Technology Bombay"
-version: 0.1.5
-date-released: 2026-11-04
+    affiliation: "Plaksha University"
+version: 0.2.0
+date-released: 2026-11-29
 license: MIT
 repository-code: "https://github.com/loqm/tarang"
 url: "https://github.com/loqm/tarang"
@@ -23,6 +25,7 @@ keywords:
   - photonics
   - integrated photonics
   - silicon nitride
+  - nonlinear optics
   - microresonator
   - frequency comb
   - dispersion engineering
@@ -31,13 +34,16 @@ keywords:
   - nested sampling
 preferred-citation:
   type: article
-  title: "TARANG: Toolkit for Automated Resonator Analysis and Nonlinear-comb Generation"
+  title: "TARANG: an open-source, cost-controlled design workflow for silicon nitride microcomb chips"
   authors:
     - given-names: Divyanshu
       family-names: Tiwari
       affiliation: "Laboratory of Optics of Quantum Materials, Indian Institute of Technology Bombay"
     - given-names: Esraaj
       family-names: Sarkar Gupta
+      affiliation: "Plaksha University"
+    - given-names: Anshuman
+      family-names: Kumar
       affiliation: "Laboratory of Optics of Quantum Materials, Indian Institute of Technology Bombay"
   year: 2026
   identifiers:

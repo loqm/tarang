@@ -13,7 +13,7 @@ library (normally Linux/macOS only). Settings live in `pytest.ini` at the
 repository root.
 
 The same suite runs automatically on GitHub for every push and pull request
-(`.github/workflows/tests.yml`): Linux and Windows, Python 3.11 and 3.12, plus a
+(`.github/workflows/tests.yml`): a lint check, Linux and Windows on Python 3.11 to 3.13, plus a
 Linux job with MultiNest installed, in which the MultiNest test must run, and a
 "package" job that builds the wheel, installs it into a clean environment and
 runs `installed_smoke.py` from a folder outside the repository. A second
@@ -60,8 +60,8 @@ because coarse-mesh n_eff shifts by ~0.005 between Tidy3D versions.
 * `real_modes`: the design tool's real local mode solver (slow tests).
 * `real_figures`: figures with the configured formats and resolution.
 
-**Warnings policy** (`pytest.ini`): TARANG calling one of its own deprecated
-names is an **error**, so the old names can never creep back into the code.
+**Warnings policy** (`pytest.ini`): TARANG calling a name it has deprecated itself
+is an **error**, so an old name can never creep back into the code.
 Third-party warnings that are not TARANG's to fix (getdist on matplotlib 3.11)
 are hidden, so a new warning stands out.
 
@@ -153,24 +153,24 @@ so the exact evidence is ln Z = 3 ln(√(2π)·0.1) − 3 ln 3 = −7.447.
 | `test_optimizer_search_with_dynesty` | Full `execute_search(backend="dynesty")` on an analytic efficiency surface: converges, finds period 0.82 µm and FF 0.51, and reports 60 % peak efficiency, the backend and ln Z |
 | `test_budget_pause_and_resume_reuses_cache` | Budget 0.375 at 0.125 per run: pauses after 3 paid runs. Resuming at 0.75 replays those 3 from the cache (no new uploads) and pays for exactly 3 new ones |
 
-## `test_api_compat.py`: v0.1.0 names and deprecated aliases (17 tests, Phase 3c)
+## `test_api_compat.py`: v0.1.0 names, and the pre-v0.1.0 names removed in v0.2.0 (21 tests)
 
-The old class, parameter and attribute names keep working until v0.2.0, each with a
-`DeprecationWarning` that names the replacement. (The old package names and the old
-top-level layout are not aliased: `python -m tarang.migrate` rewrites imports instead,
-see `test_migrate.py`.)
+The old class, parameter and attribute names worked with a `DeprecationWarning` from
+v0.1.0; since v0.2.0 each is an error that names its replacement. (The old package names
+and the old top-level layout are not aliased: `python -m tarang.migrate` rewrites imports
+instead, see `test_migrate.py`.)
 
 | Test | Checks |
 |---|---|
-| `test_old_class_names_are_the_new_classes[...]` (6) | `edgeCoupler`, `ringResonator`, `halfringResonator`, `partialRingResonator`, `resonatorArc` warn and are the new classes |
+| `test_old_class_names_name_the_new_class[...]` (6) | `edgeCoupler`, `ringResonator`, `halfringResonator`, `partialRingResonator`, `resonatorArc` raise `ImportError` naming the new class, also through `from ... import`; other missing names still give the usual `AttributeError` |
 | `test_ring_cache_labels_keep_pre_rename_names` | Ring cache folders and cloud task names still use the pre-rename labels, so existing results stay findable |
-| `test_old_keywords_build_identical_simulation[edge/ring/arc/waveguide]` (4) | Old keywords (`substrate_medium`, `sub_medium`, `wavelength0`, `fine_min_steps_per_wvl`, ...) build a simulation with the **same fingerprint** as the new ones, and each warning names old and new |
-| `test_grating_substrate_medium_still_means_the_si_handle` | **Safety-critical:** in the grating coupler the old `substrate_medium` was the Si handle. It maps to `handle_medium`, never to `box_medium`; same for the `GratingConfig` heights |
-| `test_old_and_new_keyword_together_is_an_error` | Passing both names raises `TypeError` |
-| `test_old_attribute_names_forward_with_warning` | Old attribute names read and write through to the new ones (including `RidgeWaveguide`, which forwards other attributes to its Simulation) |
-| `test_nested_sampler_accepts_old_dictionary_keys` | Old `fixed_params` / `materials` keys work with a warning; giving both raises |
+| `test_old_keywords_are_errors_naming_the_new_ones[edge/ring/arc/waveguide]` (4) | Each old keyword (`substrate_medium`, `sub_medium`, `wavelength0`, `fine_min_steps_per_wvl`, ...) raises `TypeError` naming the new one; the new names build the simulation |
+| `test_grating_substrate_medium_names_the_si_handle` | **Safety-critical:** in the grating coupler the old `substrate_medium` was the Si handle. Its error names `handle_medium`, never `box_medium`; same for the `GratingConfig` heights. The handle really is in the simulation |
+| `test_port_buffer_um_says_what_replaced_it` | The removed `port_buffer_um` names the three distances that replaced it |
+| `test_old_attribute_names_are_errors_naming_the_new_ones` | Reading or writing an old attribute name raises `AttributeError` naming the new one (including `RidgeWaveguide`, which forwards other attributes to its Simulation); a write changes nothing |
+| `test_nested_sampler_old_dictionary_keys_are_errors[...]` (5) | Each old `fixed_params` / `materials` key raises `ValueError` naming the new one |
 | `test_no_public_signature_uses_old_names` | No public function in the device packages still takes an old name |
-| `test_every_alias_points_at_a_real_parameter` | Every alias maps to a parameter that exists (guards against typos) |
+| `test_every_alias_points_at_a_real_parameter` | Every old-name mapping points to a parameter that exists (guards against typos) |
 
 ## `test_geometries.py`: every builder, validated (31 tests, Phases 4 and 10)
 

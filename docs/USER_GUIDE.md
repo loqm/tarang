@@ -290,7 +290,11 @@ pedestal as a straight bus. With a profile, the gap stage leaves out the ring-ho
 pocket (`ring_inner_box_recess_um`): the profile sets the BOX around the ring. The 2D
 grating runs (uniform and apodised) are uniform across the width, so the lateral profile
 does not enter them. In a rib, a bend can leak into the slab: the bend solve shows that
-loss.
+loss. In a rib (a slab across the chip) a mode counts as guided only above the slab's own
+TE index (plus 0.001, which keeps out the slab's own solved modes), since below it the mode
+leaks sideways into the slab; the slab's own modes are
+therefore never counted as guided modes of the core (the map's records keep that index as
+`n_slab_TE`).
 
 The step maps D and the number of guided modes over a grid of H × W. Each candidate is
 then judged by its 8 neighbours on the grid: a cross-section whose neighbours are also

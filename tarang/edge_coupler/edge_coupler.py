@@ -389,5 +389,5 @@ class EdgeCoupler(CloudCachedDevice, RenamedAttributes):
             plt.close(fig)
 
 
-# Pre-v0.1.0 class names keep working (with a DeprecationWarning) until v0.2.0.
+# Pre-v0.1.0 class names (removed in v0.2.0) raise an ImportError naming the new one.
 __getattr__ = deprecated_module_names(globals(), {'edgeCoupler': 'EdgeCoupler'})

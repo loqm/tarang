@@ -178,8 +178,14 @@ def mode_families(ctx: Context) -> list[dict]:
     xs, ring = ctx.results("cross_section"), ctx.results("ring")
     H, W, R = xs["height_um"], xs["width_um"], ring["radius_um"]
     wl = ctx.cfg.run.wavelength_um
-    n_cut = max(ctx.n(ctx.cfg.materials.box), 1.0 if str(ctx.cfg.materials.cladding).lower()
-                == "air" else ctx.n(ctx.cfg.materials.cladding))
+    n_box = ctx.n(ctx.cfg.materials.box)
+    n_top = 1.0 if str(ctx.cfg.materials.cladding).lower() == "air" else ctx.n(
+        ctx.cfg.materials.cladding)
+    n_cut = max(n_box, n_top)
+    from tarang.design.config import profile_of
+    n_slab = profile_of(ctx.cfg).lateral_cutoff(ctx.n(ctx.cfg.materials.core), n_box, n_top, wl)
+    if n_slab is not None:              # a rib: below the slab's TE index a mode leaks sideways
+        n_cut = max(n_cut, n_slab)
     modes = localmodes.cross_section_modes(ctx, H, W, bend_radius=R, num_modes=6,
                                            group_index=True)
     lo, hi = ctx.band

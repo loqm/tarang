@@ -1,8 +1,11 @@
-"""v0.1.0 API names and the deprecated pre-v0.1.0 aliases (Phase 3c). Local only.
+"""v0.1.0 API names, and the pre-v0.1.0 names removed in v0.2.0. Local only.
+
+Since v0.1.0 the old names worked with a DeprecationWarning; since v0.2.0 using one stops
+with an error that names its replacement.
 
     python -m pytest tests/test_api_compat.py -q
 
-New names                       Old names (warn, removed in v0.2.0)
+New names                       Old names (an error naming the new one since v0.2.0)
 ------------------------------  ------------------------------------------------
 packages grating_coupler,       gratingCoupler, edgeCoupler, ringResonator
   edge_coupler, ring_resonator
@@ -20,7 +23,6 @@ import ast
 import importlib
 import inspect
 import pathlib
-import warnings
 
 import numpy as np
 import pytest
@@ -51,11 +53,15 @@ fp = cr.sim_fingerprint
     ("tarang.ring_resonator", "resonatorArc", "ResonatorArc"),
     ("tarang.ring_resonator.ring_resonator", "partialRingResonator", "PartialRingResonator"),
 ])
-def test_old_class_names_are_the_new_classes(module, old, new):
+def test_old_class_names_name_the_new_class(module, old, new):
     mod = importlib.import_module(module)
-    with pytest.warns(DeprecationWarning, match=new):
-        cls = getattr(mod, old)
-    assert cls is getattr(mod, new)
+    with pytest.raises(ImportError, match=f"{new}.*removed in v0.2.0"):
+        getattr(mod, old)
+    with pytest.raises(ImportError, match=new):                 # `from pkg import oldName`
+        exec(f"from {module} import {old}", {})
+    assert inspect.isclass(getattr(mod, new))
+    with pytest.raises(AttributeError):                         # other names: the usual error
+        getattr(mod, "noSuchName")
 
 
 def test_ring_cache_labels_keep_pre_rename_names():
@@ -66,7 +72,7 @@ def test_ring_cache_labels_keep_pre_rename_names():
                                                    "partialRingResonator")
 
 
-# ---- keyword arguments: old names build the identical simulation ----------- #
+# ---- keyword arguments: an old name is an error naming the new one ---------- #
 def _edge(**kw):
     import tarang.geometries.edge_coupler as g
     base = dict(tip_width=0.2, taper_length=10.0, wg_width=0.8, wg_height=0.8, core_medium=SIN,
@@ -122,70 +128,78 @@ CASES = {
 
 
 @pytest.mark.parametrize("name", list(CASES))
-def test_old_keywords_build_identical_simulation(name):
+def test_old_keywords_are_errors_naming_the_new_ones(name):
     build, new_kw, old_kw = CASES[name]
-    new = build(**new_kw)
-    with pytest.warns(DeprecationWarning) as rec:
-        old = build(**old_kw)
-    assert fp(new.sim) == fp(old.sim)
-    warned = " ".join(str(w.message) for w in rec)
+    build(**new_kw)                                       # the new names build it
     for o, n in zip(old_kw, new_kw):
-        assert f"'{o}'" in warned and f"'{n}'" in warned
+        kw = dict(new_kw)
+        kw.pop(n)
+        kw[o] = old_kw[o]
+        with pytest.raises(TypeError, match=f"'{o}' was renamed '{n}'.*removed in v0.2.0"):
+            build(**kw)
 
 
-def test_grating_substrate_medium_still_means_the_si_handle():
-    """The safety-critical case: in the grating coupler the old `substrate_medium` was
-    the Si handle, not the oxide. It must map to handle_medium, never box_medium."""
-    cfg_new = _gc_cfg(top_cladding_height=2.0, handle_height=8.0)
-    with pytest.warns(DeprecationWarning):
-        cfg_old = _gc_cfg(cladding_height=2.0, substrate_height=8.0)
-    assert cfg_old == cfg_new
-    new = _gc(cfg_new, handle_medium=SI, top_cladding_medium=AIR)
-    with pytest.warns(DeprecationWarning) as rec:
-        old = _gc(cfg_new, substrate_medium=SI, cladding_medium=AIR)
-    msgs = " ".join(str(w.message) for w in rec)
-    assert "'handle_medium'" in msgs and "'top_cladding_medium'" in msgs
-    assert "'box_medium'" not in msgs
-    assert fp(old.sim) == fp(new.sim)
-    no_handle = _gc(cfg_new, top_cladding_medium=AIR)
+def test_grating_substrate_medium_names_the_si_handle():
+    """The safety-critical case: in the grating coupler the old `substrate_medium` was the
+    Si handle, not the oxide. Its error must point to handle_medium, never box_medium."""
+    with pytest.raises(TypeError, match="'handle_height'"):
+        _gc_cfg(substrate_height=8.0)
+    with pytest.raises(TypeError, match="'top_cladding_height'"):
+        _gc_cfg(cladding_height=2.0)
+    cfg = _gc_cfg(top_cladding_height=2.0, handle_height=8.0)
+    with pytest.raises(TypeError, match="'handle_medium'") as err:
+        _gc(cfg, substrate_medium=SI, top_cladding_medium=AIR)
+    assert "box_medium" not in str(err.value)
+    with pytest.raises(TypeError, match="'top_cladding_medium'"):
+        _gc(cfg, handle_medium=SI, cladding_medium=AIR)
+    new = _gc(cfg, handle_medium=SI, top_cladding_medium=AIR)
+    no_handle = _gc(cfg, top_cladding_medium=AIR)
     assert fp(no_handle.sim) != fp(new.sim)           # the handle really is in the simulation
 
 
-def test_old_and_new_keyword_together_is_an_error():
-    with pytest.raises(TypeError, match="box_medium"):
-        _edge(box_medium=SIO2, substrate_medium=SIO2, wavelength_um=1.55)
+def test_port_buffer_um_says_what_replaced_it():
+    with pytest.raises(TypeError, match="input_monitor_distance_um.*source_boundary_offset_um"):
+        _arc(box_medium=SIO2, wavelength_um=1.55, port_buffer_um=2.0)
 
 
 # ---- attributes ------------------------------------------------------------ #
-def test_old_attribute_names_forward_with_warning():
+def test_old_attribute_names_are_errors_naming_the_new_ones():
     edge = _edge(box_medium=SIO2, wavelength_um=1.55)
-    with pytest.warns(DeprecationWarning, match="wavelength_um"):
-        assert edge.wavelength0 == 1.55
+    assert edge.wavelength_um == 1.55
+    with pytest.raises(AttributeError, match="'wavelength0' was renamed 'wavelength_um'"):
+        edge.wavelength0
     wg = _wg(box_medium=SIO2)
-    with pytest.warns(DeprecationWarning, match="box_medium"):
-        assert wg.sub_medium is wg.box_medium
+    with pytest.raises(AttributeError, match="'box_medium'"):
+        wg.sub_medium
     cfg = _gc_cfg(top_cladding_height=2.0, handle_height=8.0)
-    with pytest.warns(DeprecationWarning, match="handle_height"):
+    with pytest.raises(AttributeError, match="'handle_height'"):
         cfg.substrate_height = 6.0
-    assert cfg.handle_height == 6.0
-    with pytest.raises(AttributeError):
+    assert cfg.handle_height == 8.0
+    with pytest.raises(AttributeError, match="no attribute 'no_such_attribute'"):
         edge.no_such_attribute
 
 
 # ---- nested-sampler dictionaries ------------------------------------------- #
-def test_nested_sampler_accepts_old_dictionary_keys(tmp_path):
+@pytest.mark.parametrize("where,old,new", [
+    ("fixed", "wavelength0_um", "wavelength_um"), ("fixed", "cladding_height", "top_cladding_height"),
+    ("fixed", "substrate_height", "handle_height"), ("materials", "sub_medium", "handle_medium"),
+    ("materials", "cladding_medium", "top_cladding_medium")])
+def test_nested_sampler_old_dictionary_keys_are_errors(tmp_path, where, old, new):
     from tarang.grating_coupler.nested_sampler import GratingCouplerBayesianOptimizer as Opt
-    fixed = dict(wavelength0_um=1.55, theta_deg=-12.0, mfd=10.4, source_gap=2.0, core_height=0.8,
-                 cladding_height=2.0, box_height=4.0, substrate_height=8.0, w_grating=10.4, buffer=3.0)
-    mats = dict(core_medium=SIN, box_medium=SIO2, sub_medium=None, cladding_medium=AIR)
-    with pytest.warns(DeprecationWarning):
-        opt = Opt(fixed_params=fixed, materials=mats, output_dir=tmp_path, show_corner_plots=False)
-    assert opt.fixed_params["wavelength_um"] == 1.55 and opt.fixed_params["handle_height"] == 8.0
-    assert opt.materials["top_cladding_medium"] is AIR and "sub_medium" not in opt.materials
-    with warnings.catch_warnings():
-        warnings.simplefilter("ignore", DeprecationWarning)   # the other old keys also warn
-        with pytest.raises(ValueError, match="handle_height"):
-            Opt(fixed_params={**fixed, "handle_height": 8.0}, materials=mats, output_dir=tmp_path / "b")
+    fixed = dict(wavelength_um=1.55, theta_deg=-12.0, mfd=10.4, source_gap=2.0, core_height=0.8,
+                 top_cladding_height=2.0, box_height=4.0, handle_height=8.0, w_grating=10.4,
+                 buffer=3.0)
+    mats = dict(core_medium=SIN, box_medium=SIO2, handle_medium=None, top_cladding_medium=AIR)
+    opt = Opt(fixed_params=fixed, materials=mats, output_dir=tmp_path / "new",
+              show_corner_plots=False)
+    assert opt.fixed_params["wavelength_um"] == 1.55
+    d = fixed if where == "fixed" else mats
+    bad = {k: v for k, v in d.items() if k != new}
+    bad[old] = d[new]
+    kw = dict(fixed_params=bad, materials=mats) if where == "fixed" else dict(
+        fixed_params=fixed, materials=bad)
+    with pytest.raises(ValueError, match=f"'{old}' was renamed '{new}'"):
+        Opt(**kw, output_dir=tmp_path / "old", show_corner_plots=False)
 
 
 # ---- no old names left in the public API ------------------------------------ #

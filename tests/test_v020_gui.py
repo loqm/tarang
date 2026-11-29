@@ -321,7 +321,11 @@ def test_installation_report_never_shows_the_key(monkeypatch):
 def test_shipped_example_designs_match_the_examples_folder():
     from tarang.design import templates_dir
     root = Path(__file__).resolve().parents[1]
-    for f in ("design_sin1550.toml", "design_sin780.toml"):
+    examples = sorted(p.name for p in (root / "examples").glob("design_*.toml"))
+    assert examples == sorted(p.name for p in templates_dir().glob("design_*.toml"))
+    assert {"design_sin1550.toml", "design_sin780.toml", "design_ta2o5_1064.toml",
+            "design_sin1550_rib.toml"} <= set(examples)
+    for f in examples:
         assert (templates_dir() / f).read_bytes() == (root / "examples" / f).read_bytes()
 
 

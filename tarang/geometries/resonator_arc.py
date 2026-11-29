@@ -30,7 +30,7 @@ get_optimal_plot_coords().
 
 from __future__ import annotations
 from tarang import get_logger
-from tarang._compat import renamed_params
+from tarang._compat import removed_params, renamed_params
 
 from typing import Optional, Tuple
 import warnings
@@ -411,6 +411,8 @@ def _validate_port_positions(
     }
 
 
+@removed_params(port_buffer_um="pass input_monitor_distance_um, output_monitor_distance_um "
+                               "and source_boundary_offset_um instead.")
 @renamed_params(substrate_medium="box_medium", cladding_medium="top_cladding_medium", wavelength0="wavelength_um")
 def get_active_simulation(
     wavelength_um: float,
@@ -434,7 +436,6 @@ def get_active_simulation(
     wg_in_length: float = 4.0,
     wg_out_length: float = 4.0,
 
-    port_buffer_um: Optional[float] = None,
     *,
     input_monitor_distance_um: float = 2.0,
     output_monitor_distance_um: float = 3.0,
@@ -448,24 +449,6 @@ def get_active_simulation(
     """
     freq0 = td.C_0 / wavelength_um
     df = freq0 * 0.02
-    if port_buffer_um is not None:
-        if (
-            input_monitor_distance_um,
-            output_monitor_distance_um,
-            source_boundary_offset_um,
-        ) != (2.0, 3.0, 1.0):
-            raise ValueError(
-                "Use port_buffer_um or the independent positioning arguments, not both."
-            )
-        input_monitor_distance_um = output_monitor_distance_um = (
-            source_boundary_offset_um
-        ) = port_buffer_um
-        warnings.warn(
-            "port_buffer_um is deprecated; use independent monitor/source distances.",
-            DeprecationWarning,
-            stacklevel=3,  # caller of the @renamed_params wrapper
-        )
-
     positions = _validate_port_positions(
         wg_in_length,
         wg_out_length,

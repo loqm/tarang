@@ -24,7 +24,7 @@ folder: `python -I -c "import tidy3d, pandas, tarang"` must work.
   pull request into `main`.
 - Keep a pull request to one topic. Large work goes in reviewable commits, each with a
   message that says what changed and why.
-- Every pull request runs the test suite on Ubuntu and Windows, Python 3.11 and 3.12, plus
+- Every pull request runs a lint check and the test suite on Ubuntu and Windows, Python 3.11 to 3.13, plus
   a MultiNest job and a packaging job. All of them must pass before merging.
 - Merge with **Create a merge commit**, so the individual commits stay visible. Do not
   squash or rebase a branch that another open pull request is built on.
@@ -49,8 +49,8 @@ The suite never contacts Tidy3D unless you pass `--run-cloud`: a fake web API in
   `validate_pre_upload()` must pass, and every monitor the analysis reads must exist).
 - Physics tests check relations (orderings, signs, counts, trends), not 4-decimal values,
   which shift between Tidy3D versions.
-- TARANG's own deprecation warnings are errors in the test suite, so internal code cannot
-  use an old name.
+- A `DeprecationWarning` that TARANG raises itself (`... removed in TARANG ...`) is an error
+  in the test suite, so internal code cannot use a name it has deprecated.
 
 **Lint.** `ruff check tarang tests` (errors only: syntax, undefined names, unused imports and
 variables; settings in `pyproject.toml`) runs on every pull request; `ruff check --fix` mends
@@ -75,8 +75,10 @@ ps/(nm·km), losses in dB/cm. Put the unit in the name when it is not µm
 (`loss_db_cm`, `fsr_ghz`).
 
 **Renaming a public name.** Keep the old name working for one minor release with a
-`DeprecationWarning`, using the helpers in `tarang/_compat.py` (`renamed_params`,
-`RenamedAttributes`, `deprecated_module_names`). Moving or renaming a module is different:
+`DeprecationWarning` that names the new one and the release that removes it. When it is
+removed, make it an error that names the new one, with the helpers in `tarang/_compat.py`
+(`renamed_params`, `removed_params`, `RenamedAttributes`, `deprecated_module_names`), as
+v0.2.0 did for the pre-v0.1.0 names. Moving or renaming a module is different:
 add the old -> new mapping to `MOVED` in `tarang/migrate.py`, so old scripts can be
 updated with `python -m tarang.migrate`. Add every rename to the upgrading table in
 [CHANGELOG.md](CHANGELOG.md).
