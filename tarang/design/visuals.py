@@ -10,7 +10,6 @@ program has it open is written next to it as ``<name>_new.<ext>``.
 from __future__ import annotations
 
 import math
-import os
 from pathlib import Path
 from typing import Callable, Optional
 
@@ -30,10 +29,11 @@ SETTINGS.update(formats=["png", "pdf"])
 _LAST_NOTES: list[str] = []
 
 
-def configure(formats=None, dpi=None, style=None, data=None) -> None:
-    """Figure files to write (png, pdf, svg), the PNG resolution, the style ('screen' or
-    'paper') and whether each figure's numbers are saved next to it."""
-    _figures.configure(formats, dpi, style, data)
+def configure(formats=None, dpi=None, style=None, data=None, widths=None) -> None:
+    """Figure files to write (png, pdf, svg), the PNG resolution, the style ('screen',
+    'paper', 'custom' or 'slides'; the custom style's widths) and whether each figure's
+    numbers are saved next to it."""
+    _figures.configure(formats, dpi, style, data, widths)
 
 
 def _plt():

@@ -72,10 +72,10 @@ def test_paper_style_is_journal_sized_and_keeps_the_screen_figures(tmp_path, fig
     ax.plot([0, 1], [0, 1])
     out = figs.save(fig, tmp_path / "run" / "figures" / "2_x" / "one.png", close=False)
     assert out == tmp_path / "run" / "figures_paper" / "2_x" / "one.png"
-    assert fig.get_size_inches()[0] == pytest.approx(3.4)
+    assert fig.get_size_inches()[0] == pytest.approx(3.5)              # IEEE one column
     fig2, axs = plt.subplots(1, 3, figsize=(15, 4))
     figs.save(fig2, tmp_path / "two.png", close=False)       # no figures/ folder: same place
-    assert (tmp_path / "two.png").exists() and fig2.get_size_inches()[0] == pytest.approx(7.0)
+    assert (tmp_path / "two.png").exists() and fig2.get_size_inches()[0] == pytest.approx(7.16)
     plt.close("all")
     monkeypatch.setitem(figs.SETTINGS, "style", "screen")
     assert _plt().rcParams["font.size"] == 10
@@ -85,7 +85,8 @@ def test_settings_reach_the_tools_and_are_checked(figs, monkeypatch):
     figs.configure(formats=["png", "svg"], dpi=150, style="paper", data=False)
     env = figs.env()
     assert env == dict(TARANG_FIGURE_FORMATS="png,svg", TARANG_FIGURE_DPI="150",
-                       TARANG_FIGURE_STYLE="paper", TARANG_FIGURE_DATA="0")
+                       TARANG_FIGURE_STYLE="paper", TARANG_FIGURE_WIDTHS="3.5,7.16",
+                       TARANG_FIGURE_DATA="0")
     with pytest.raises(ValueError):
         figs.configure(style="poster")
     with pytest.raises(ValueError):
@@ -241,5 +242,11 @@ def test_paper_style_moves_titles_to_the_caption_and_keeps_legends_readable(tmp_
     assert not any(t.get_visible() for t in axs[0].texts if t.get_gid() != "tarang-letter")
     assert axs[1].get_legend()._ncols == 2
     sizes = [t.get_fontsize() for t in fig.findobj(plt.Text) if t.get_visible() and t.get_text()]
-    assert min(sizes) >= 6.0 and max(sizes) <= 8.5
+    lo = min(v[0] for v in figs.PAPER_FONTS.values())             # IEEE sizes (v0.2.0)
+    hi = max(v[1] for v in figs.PAPER_FONTS.values())
+    assert min(sizes) >= lo and max(sizes) <= hi
+    # four colours that print as one grey: each line its own dash, its legend entry too
+    dashes = [str(ln.get_linestyle()) for ln in axs[1].get_lines()]
+    assert len(set(dashes)) == 4 and figs.grey_clashes(axs[1]) == []
+    assert [str(h.get_linestyle()) for h in axs[1].get_legend().legend_handles] == dashes
     plt.close(fig)

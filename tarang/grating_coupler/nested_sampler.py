@@ -80,7 +80,7 @@ class BudgetExceededError(Exception):
 
 class GratingCouplerBayesianOptimizer:
     """
-    Bayesian parameter space optimizer for SiN/Silicon grating couplers using
+    Bayesian parameter space optimizer for grating couplers (any core film) using
     nested sampling (MultiNest or dynesty; see tarang.utilities.nested_backends).
     """
 

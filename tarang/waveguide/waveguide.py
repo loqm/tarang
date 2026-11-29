@@ -480,7 +480,7 @@ class RidgeWaveguide(RenamedAttributes):
         )
         ax.set_title(
             f"Chromatic Dispersion Spectrum\n"
-            f"SiN Waveguide ($W = {self.width:.3f}\\,\\mu\\mathrm{{m}}$, $H = {self.height:.3f}\\,\\mu\\mathrm{{m}}$, $H_{{clad}} = {self.top_cladding_height:.3f}\\,\\mu\\mathrm{{m}}$)",
+            f"Waveguide ($W = {self.width:.3f}\\,\\mu\\mathrm{{m}}$, $H = {self.height:.3f}\\,\\mu\\mathrm{{m}}$, $H_{{clad}} = {self.top_cladding_height:.3f}\\,\\mu\\mathrm{{m}}$)",
             fontsize=12,
         )
         ax.grid(

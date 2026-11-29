@@ -384,8 +384,9 @@ def _readme(ctx, st, rows, checks, sim_sections, pth) -> list[str]:
               f"- Grating width {tp['grating_width_um']:g} µm: lateral overlap of the fibre Gaussian "
               f"(waist MFD/2) with the grating's fundamental lateral mode, effective-index method "
               f"(slab index {tp['n_slab']:.4f}): η_y = {tp['eta_y'] * 100:.1f} %.",
-              "- Taper: linear, from the grating width to the waveguide width, Si3N4 film on the "
-              "BOX, air above. Transmission of the fundamental (TE0) mode against length: "
+              f"- Taper: linear, from the grating width to the waveguide width, "
+              f"{ctx.cfg.materials.core} film on the {ctx.cfg.materials.box} BOX, "
+              f"{ctx.cfg.materials.cladding or 'air'} above. Transmission of the fundamental (TE0) mode against length: "
               "`tables/taper_length.csv` (3D EME, graded cells) and `tables/taper_length_model.csv` "
               "(2D effective-index mode matching, converged)."
               + (f" Used: {tp['taper_length_um']:g} µm, {tp['taper_loss_db']:.3f} dB "

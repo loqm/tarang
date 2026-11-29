@@ -24,7 +24,7 @@ The default is 0, so no margin is assumed by the package.
 """
 from __future__ import annotations
 
-from tarang.figures import save as save_fig
+from tarang.figures import luminance, save as save_fig
 
 from tarang.waveguide.dispersion_mapping._console import safe_console
 
@@ -52,7 +52,8 @@ def unique_dir(base: Path, overwrite: bool = False) -> Path:
 
 
 def _stack(r) -> str:
-    """Human-readable layer stack from a result record (old records default to air/SiN)."""
+    """Human-readable layer stack from a result record (records written before the core was
+    recorded were all Si3N4 on SiO2 with air on top)."""
     top = r.get("cladding") or "air"
     return (f"{r.get('core', 'si3n4')} core / {top} top / "
             f"{r.get('box', 4.0):g} µm {r.get('substrate', 'sio2')}")
@@ -64,6 +65,12 @@ CLASS_LBL = {"NORMAL": "Normal dispersion (D < 0)",
              "MARGINAL": "Anomalous but below user margin (--dmargin)",
              "TARGET": "TARGET: anomalous + single TE mode",
              "MULTIMODE": "Anomalous + multimode (TE)"}
+#: hatches, so the regimes stay apart in a greyscale print ("//" always marks normal
+#: dispersion, in every map that shows it)
+CLASS_HATCH = {"NORMAL": "//", "MARGINAL": "..", "TARGET": "", "MULTIMODE": "\\\\"}
+#: colour of the hatch lines
+HATCH_COL = (0.0, 0.0, 0.0, 0.4)
+NORMAL_HATCH = CLASS_HATCH["NORMAL"]
 
 
 def load(path: Path):
@@ -111,12 +118,60 @@ def bands(xs):
 def shade(ax, xs, classes):
     for (a, b), c in zip(bands(xs), classes):
         ax.axvspan(a, b, color=CLASS_COL[c], alpha=0.8, lw=0, zorder=0)
+        if CLASS_HATCH[c]:                     # its own patch: the alpha would darken it
+            ax.axvspan(a, b, fill=False, edgecolor=HATCH_COL, hatch=CLASS_HATCH[c], lw=0,
+                       zorder=0)
+
+
+def hatch_patch(colour, hatch, label):
+    """A legend key: the region's colour with its hatch, in a thin frame."""
+    from matplotlib.patches import Patch
+    return Patch(facecolor=colour, edgecolor=HATCH_COL, hatch=hatch, lw=0.6, label=label)
+
+
+def _cell_rgba(ax, shape):
+    """The colours of the panel's map cells (its first pcolormesh), or None."""
+    from matplotlib.collections import QuadMesh
+    mesh = next((c for c in ax.collections if isinstance(c, QuadMesh)), None)
+    if mesh is None:
+        return None
+    try:
+        return np.asarray(mesh.to_rgba(np.ma.asarray(mesh.get_array()).reshape(shape)))
+    except ValueError:
+        return None
+
+
+def hatch_cells(ax, Ws, Hs, M, hatch_of) -> None:
+    """Hatch the cells of a (Hs x Ws) map drawn with shading="nearest": ``hatch_of(value)``
+    gives each cell's hatch ('' for none). Over a dark cell the hatch is drawn light, so it
+    shows in a greyscale print at both ends of a colour scale. Runs of cells along a row
+    with the same hatch and shade share one patch."""
+    from matplotlib.patches import Rectangle
+    wb, hb = bands(Ws), bands(Hs)
+    rgba = _cell_rgba(ax, (len(Hs), len(Ws)))
+
+    def look(i, j):
+        v = M[i, j]
+        h = hatch_of(v) if np.isfinite(v) else ""
+        dark = rgba is not None and luminance(rgba[i, j]) < 0.2
+        return h, ((1.0, 1.0, 1.0, 0.7) if dark else HATCH_COL)
+
+    for i, (h0, h1) in enumerate(hb):
+        j = 0
+        while j < len(wb):
+            h, col = look(i, j)
+            k = j
+            while k + 1 < len(wb) and look(i, k + 1) == (h, col):
+                k += 1
+            if h:
+                ax.add_patch(Rectangle((wb[j][0], h0), wb[k][1] - wb[j][0], h1 - h0, fill=False,
+                                       hatch=h, edgecolor=col, lw=0, zorder=1.5))
+            j = k + 1
 
 
 def legend_patches(dmargin=0.0):
-    from matplotlib.patches import Patch
     from matplotlib.lines import Line2D
-    h = [Patch(color=CLASS_COL[k], label=CLASS_LBL[k]) for k in CLASS_COL
+    h = [hatch_patch(CLASS_COL[k], CLASS_HATCH[k], CLASS_LBL[k]) for k in CLASS_COL
          if k != "MARGINAL" or dmargin > 0]
     h.append(Line2D([], [], marker="v", ls="", color="purple", label="TE/TM near-degenerate"))
     return h
@@ -141,6 +196,8 @@ def plot_D(series, xkey, fixed_lbl, fname, a, plt):
             ax.plot(x, d, "v", color="purple", ms=10, zorder=4)
         ax.annotate(f"{r[a.sm_key]}", (x, d), textcoords="offset points", xytext=(0, 7),
                     ha="center", fontsize=7, color="0.25")
+    lo, hi = ax.get_ylim()
+    ax.set_ylim(lo, hi + 0.08 * (hi - lo))      # room above the top points' mode counts
     ax.set_xlabel(("Waveguide width" if xkey == "W" else "Core thickness") + " (µm)")
     ax.set_ylabel(r"$D$ at %.0f nm [ps/(nm·km)]" % (series[0]["wl0"] * 1e3))
     ax.set_title(f"{_stack(series[0])} — {fixed_lbl}   "
@@ -235,12 +292,16 @@ def plot_map(rows, outdir, a, plt):
         lv = [0.0] + ([a.dmargin] if a.dmargin > 0 else [])
         cs = axs[0].contour(Ws, Hs, Dm, levels=lv, colors=["k"] * len(lv),
                             linestyles=["-", "--"][:len(lv)])
-        axs[0].clabel(cs, fmt="%g", fontsize=8)
-    fig.colorbar(im, ax=axs[0], extend="min", label=f"D({a.pump}) [ps/(nm·km)], clipped")
+        axs[0].clabel(cs, fmt="%g", inline=False, fontsize=8)
+    hatch_cells(axs[0], Ws, Hs, Dm, lambda v: NORMAL_HATCH if v < 0 else "")
+    fig.colorbar(im, ax=axs[0], extend="min", label=f"D({a.pump}) [ps/(nm·km)]")  # arrow: below scale
+    axs[0].legend(handles=[hatch_patch("none", NORMAL_HATCH, "Normal dispersion (D < 0)")],
+                  fontsize=7, loc="upper center", bbox_to_anchor=(0.5, -0.13))
     axs[0].set_title(f"D({a.pump}): solid contour = zero dispersion"
                      + (f", dashed = {a.dmargin:g}" if a.dmargin > 0 else ""), fontsize=10)
     axs[1].pcolormesh(Ws, Hs, Cm, cmap=ListedColormap([CLASS_COL[k] for k in order]),
                       vmin=-0.5, vmax=len(order) - 0.5, shading="nearest")
+    hatch_cells(axs[1], Ws, Hs, Cm, lambda v: CLASS_HATCH[order[int(v)]])
     for (H, W), r in idx.items():
         t = f"{r[a.f['D']]:.0f}\n{r[a.sm_key]}{a.pol}"
         axs[1].text(W, H, t, ha="center", va="center", fontsize=6)
@@ -290,7 +351,7 @@ def _heat(ax, Ws, Hs, M, cmap, norm, cbar_label, fig, fmt=None, contours=(), ext
             if np.nanmin(M) < level < np.nanmax(M):
                 cs = ax.contour(Ws, Hs, M, levels=[level], colors=[color], linestyles=[ls],
                                 linewidths=1.6)
-                ax.clabel(cs, fmt=lambda v: f"{v:g}", fontsize=7)
+                ax.clabel(cs, fmt="%g", inline=False, fontsize=7)
     if fmt:
         for i, H in enumerate(Hs):
             for j, W in enumerate(Ws):
@@ -326,6 +387,41 @@ def robust_class(rows, a):
     return out
 
 
+def mode_family_map(rows, plt):
+    """Map of the guided modes at the pump, named by family from their fields (TE00, TM00,
+    TM10, ...; v0.2.0 records' ``guided_families``): colour = how many are guided, text = which.
+    None when no record carries the families (older records)."""
+    Hs, Ws, idx = _grid(rows)
+    if not any(r.get("guided_families") is not None for r in idx.values()):
+        return None
+    N = _mat(Hs, Ws, idx, lambda r: len(r["guided_families"])
+             if r.get("guided_families") is not None else np.nan)
+    hi = int(np.nanmax(N)) if np.isfinite(N).any() else 1
+    from matplotlib.colors import BoundaryNorm
+    fig, ax = plt.subplots(figsize=(7.5, 5), dpi=140)
+    cmap = plt.get_cmap("Blues", hi + 1)
+    im = ax.pcolormesh(Ws, Hs, N, cmap=cmap, norm=BoundaryNorm(np.arange(-0.5, hi + 1), hi + 1),
+                       shading="nearest")
+    fig.colorbar(im, ax=ax, label="guided modes at the pump", ticks=range(hi + 1))
+    for (H, W), r in idx.items():
+        fam = r.get("guided_families")
+        if fam is None:
+            continue
+        i, j = Hs.index(H), Ws.index(W)
+        dark = N[i, j] > 0.6 * hi
+        text = "\n".join(" ".join(fam[k:k + 2]) for k in range(0, len(fam), 2)) or "none"
+        ax.text(W, H, text, ha="center", va="center", fontsize=5.5,
+                color="white" if dark else "black")
+        if r.get("guided_one_side"):
+            ax.plot(W + ((Ws[1] - Ws[0]) * 0.38 if len(Ws) > 1 else 0.03),
+                    H + ((Hs[1] - Hs[0]) * 0.32 if len(Hs) > 1 else 0.015), "*",
+                    color="#D55E00", ms=6)
+    ax.set_xlabel("Width W (µm)"); ax.set_ylabel("Core thickness H (µm)")
+    ax.set_title("11. Guided modes by family (from each mode's field; * guided on one "
+                 "snapping side only)", fontsize=10)
+    return fig
+
+
 def plot_extra_maps(rows, outdir, a, plt):
     from matplotlib.colors import TwoSlopeNorm, LogNorm, ListedColormap
     md = outdir / "maps"; md.mkdir(exist_ok=True)
@@ -347,9 +443,12 @@ def plot_extra_maps(rows, outdir, a, plt):
     # 1  D map
     fig, ax = plt.subplots(figsize=(7.5, 5), dpi=140)
     _heat(ax, Ws, Hs, np.clip(Dm, -lim, lim), "RdBu_r", TwoSlopeNorm(0, -lim, lim),
-          f"D({a.pump}) [ps/(nm·km)], clipped", fig, fmt=lambda v: f"{v:.0f}",
+          f"D({a.pump}) [ps/(nm·km)]", fig, fmt=lambda v: f"{v:.0f}",
           contours=[(0, "k", "-")] + ([(a.dmargin, "k", "--")] if a.dmargin > 0 else []),
           extend="min", text_M=Dm)
+    hatch_cells(ax, Ws, Hs, Dm, lambda v: NORMAL_HATCH if v < 0 else "")
+    ax.legend(handles=[hatch_patch("none", NORMAL_HATCH, "Normal dispersion (D < 0)")],
+              fontsize=7, loc="upper center", bbox_to_anchor=(0.5, -0.13))
     ax.set_title("1. Dispersion D of the pump mode (solid contour = zero dispersion)", fontsize=10)
     save(fig, "map1_dispersion_D.png")
 
@@ -360,6 +459,9 @@ def plot_extra_maps(rows, outdir, a, plt):
     _heat(ax, Ws, Hs, dn, "PuOr", TwoSlopeNorm(0, -L, L), "n_TE0 − n_TM0", fig,
           fmt=lambda v: f"{v:+.3f}",
           contours=[(0, "k", "-"), (a.deg_tol, "k", "--"), (-a.deg_tol, "k", "--")])
+    hatch_cells(ax, Ws, Hs, dn, lambda v: ".." if v < 0 else "")
+    ax.legend(handles=[hatch_patch("none", "..", "TM00 above TE00 (Δn < 0)")],
+              fontsize=7, loc="upper center", bbox_to_anchor=(0.5, -0.13))
     ax.set_title("2. TE/TM splitting (<0: TM is fundamental; |Δn|<0.01 dashed: hybridises)",
                  fontsize=10)
     save(fig, "map2_TE_TM_splitting.png")
@@ -372,9 +474,12 @@ def plot_extra_maps(rows, outdir, a, plt):
     _heat(ax, Ws, Hs, m1, "BrBG", TwoSlopeNorm(0, -L, L),
           "n_cut − n_TE1  (>0: TE1 not guided)", fig, fmt=lambda v: f"{v:+.3f}",
           contours=[(0, "k", "-")])
+    hatch_cells(ax, Ws, Hs, m1, lambda v: CLASS_HATCH["MULTIMODE"] if v < 0 else "")
+    ax.legend(handles=[hatch_patch("none", CLASS_HATCH["MULTIMODE"], "TE1 guided (multimode)")],
+              fontsize=7, loc="upper center", bbox_to_anchor=(0.5, -0.13))
     if np.nanmin(m1tm) < 0 < np.nanmax(m1tm):
         cs = ax.contour(Ws, Hs, m1tm, levels=[0], colors=["crimson"], linestyles=["--"])
-        ax.clabel(cs, fmt=lambda v: "TM1 cutoff", fontsize=7)
+        ax.clabel(cs, fmt={0.0: "TM1 cutoff"}, inline=False, fontsize=7)
     ax.set_title("3. Distance from the 2nd TE mode's cutoff (solid: TE1 cutoff; red: TM1)",
                  fontsize=10)
     save(fig, "map3_second_mode_margin.png")
@@ -396,16 +501,18 @@ def plot_extra_maps(rows, outdir, a, plt):
     cols = ["#e6e6e6", "#ffd27f", "#c9e4f5", "#2e9e44"]
     C = _mat(Hs, Ws, idx, lambda r: order.index(rc[(r["H"], r["W"])]))
     fig, ax = plt.subplots(figsize=(7.5, 5), dpi=140)
+    hatches = ["", "..", "\\\\", ""]                # the light three print alike in grey
     ax.pcolormesh(Ws, Hs, C, cmap=ListedColormap(cols), vmin=-0.5, vmax=3.5, shading="nearest")
+    hatch_cells(ax, Ws, Hs, C, lambda v: hatches[int(v)])
     for (H, W), r in idx.items():
         ax.text(W, H, f"{r[a.f['D']]:.0f}", ha="center", va="center", fontsize=6,
                 color="w" if rc[(H, W)] == "ROBUST" else "k")
-    from matplotlib.patches import Patch
     lbl = {"NOT_TARGET": ("not target (normal/marginal/multimode/degenerate)" if a.dmargin > 0
                          else "not target (normal/multimode/degenerate)"),
            "EDGE": "target, but a grid neighbour fails", "BORDER": "target at grid border",
            "ROBUST": "ROBUST: target and all 4 neighbours target"}
-    ax.legend(handles=[Patch(color=c, label=lbl[o]) for o, c in zip(order, cols)], fontsize=7,
+    ax.legend(handles=[hatch_patch(c, h, lbl[o]) for o, c, h in zip(order, cols, hatches)],
+              fontsize=7,
               loc="upper center", bbox_to_anchor=(0.5, -0.14), ncol=2)
     dWg = (Ws[1] - Ws[0]) * 1e3; dHg = (Hs[1] - Hs[0]) * 1e3
     ax.set_xlabel("Width W (µm)"); ax.set_ylabel("Core thickness H (µm)")
@@ -449,7 +556,9 @@ def plot_extra_maps(rows, outdir, a, plt):
                        (Dte >= 0).astype(float) + 2 * (Dtm >= 0).astype(float), np.nan)
         cmap = ListedColormap(["#d9d9d9", "#9ecae1", "#fdae6b", "#a1d99b"])
         fig, ax = plt.subplots(figsize=(7.5, 5), dpi=140)
+        hatches = [NORMAL_HATCH, "", "\\\\", ".."]     # the four print alike in grey
         ax.pcolormesh(Ws, Hs, cls, cmap=cmap, vmin=-0.5, vmax=3.5, shading="nearest")
+        hatch_cells(ax, Ws, Hs, cls, lambda v: hatches[int(v)])
         for M, ls, lab in ((Dte, "-", "D(TE00) = 0"), (Dtm, "--", "D(TM00) = 0")):
             if len(Hs) > 1 and len(Ws) > 1 and np.nanmin(M) < 0 < np.nanmax(M):
                 ax.contour(Ws, Hs, M, levels=[0], colors=["k"], linestyles=[ls], linewidths=1.6)
@@ -459,10 +568,9 @@ def plot_extra_maps(rows, outdir, a, plt):
                     ax.text(W, H, f"{gte[i, j]:.0f}/{gtm[i, j]:.0f}", ha="center", va="center",
                             fontsize=6)
         from matplotlib.lines import Line2D
-        from matplotlib.patches import Patch
-        keys = [Patch(color=c, label=t) for c, t in zip(
-                    cmap.colors, ("both normal", "TE00 anomalous", "TM00 anomalous",
-                                  "both anomalous"))]
+        keys = [hatch_patch(c, h, t) for c, h, t in zip(
+                    cmap.colors, hatches, ("both normal", "TE00 anomalous", "TM00 anomalous",
+                                           "both anomalous"))]
         keys += [Line2D([], [], color="k", ls="-", label="D(TE00) = 0"),
                  Line2D([], [], color="k", ls="--", label="D(TM00) = 0")]
         ax.legend(handles=keys, fontsize=7, loc="upper center", bbox_to_anchor=(0.5, -0.13),
@@ -472,14 +580,19 @@ def plot_extra_maps(rows, outdir, a, plt):
                      fontsize=10)
         save(fig, "map10_TE_TM_anomalous.png")
 
+    # 11  guided modes by family (records from v0.2.0 on: the mode's field, not its label)
+    fig = mode_family_map(rows, plt)
+    if fig is not None:
+        save(fig, "map11_mode_families.png")
+
     # dashboard of the six decision maps (from their png files, wherever the style put them)
     panels = [("map1_dispersion_D.png", "1"), ("map2_TE_TM_splitting.png", "2"),
               ("map3_second_mode_margin.png", "3"), ("map4_sensitivity_width.png", "4"),
               ("map6_robust_window.png", "6"), ("map7_group_index.png", "7")]
     pngs = [Path(made.get(fn) or md / fn) for fn, _ in panels]
     from tarang import figures as _figs
-    if _figs.SETTINGS["style"] == "paper":       # a mosaic of pictures is not a paper figure
-        print(f"maps: {len(made)} files -> {md} (no dashboard in the paper style)")
+    if _figs.SETTINGS["style"] != "screen":      # a mosaic of pictures is not a paper figure
+        print(f"maps: {len(made)} files -> {md} (no dashboard in the {_figs.SETTINGS['style']} style)")
         return
     if not all(p.suffix == ".png" and p.exists() for p in pngs):
         print(f"maps: {len(made)} files -> {md} (no dashboard: it is made from png files)")
@@ -489,7 +602,8 @@ def plot_extra_maps(rows, outdir, a, plt):
         ax.imshow(plt.imread(p)); ax.axis("off")
     fig.suptitle(f"{_stack(rows[0])} — decision dashboard at "
                  f"{wl*1e3:.0f} nm", fontsize=14)
-    fig.tight_layout(); save_fig(fig, md / "dashboard.png", close=False, layout=False)
+    fig.tight_layout(); save_fig(fig, md / "dashboard.png", close=False, layout=False,
+                                    keep=False)                # pictures of pictures: not restyled
     if not a.show:
         plt.close(fig)
     print(f"maps: {len(made) + 1} files -> {md}")

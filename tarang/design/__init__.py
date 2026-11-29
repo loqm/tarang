@@ -246,3 +246,10 @@ def _show_assumptions(cfg, ui) -> None:
 def _short(text: str, n: int = 60) -> str:
     text = str(text)
     return text if len(text) <= n else text[: n - 3] + "..."
+
+
+def templates_dir():
+    """The worked example designs shipped with the package (copies of examples/design_*.toml,
+    so an installed TARANG has them without the repository)."""
+    from pathlib import Path
+    return Path(__file__).resolve().parent / "templates"

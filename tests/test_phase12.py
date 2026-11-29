@@ -419,7 +419,7 @@ def test_a_figure_open_elsewhere_is_saved_beside_it(tmp_path, monkeypatch):
         if str(dst) == str(target):
             raise PermissionError("in use")
         return real(src, dst)
-    monkeypatch.setattr(visuals.os, "replace", locked)
+    monkeypatch.setattr(os, "replace", locked)                # the module figures.py uses
     out = visuals._write(fig, target, dpi=50)
     assert out.name == "f_new.png" and out.exists() and target.read_bytes() == b"old"
     assert any("f_new.png" in n for n in visuals._LAST_NOTES)

@@ -20,6 +20,7 @@ dynamic = ["version"]                       # single source: tarang/__init__.py
 description = "Tidy3D-based simulation, dispersion engineering and optimisation of integrated photonic devices (SiN waveguides, rings, couplers)"
 readme = "Readme.md"
 requires-python = ">=3.11"
+license = "MIT"
 license-files = ["LICENSE"]
 authors = [
     { name = "Divyanshu Tiwari" },
@@ -30,6 +31,7 @@ classifiers = [
     "Programming Language :: Python :: 3",
     "Programming Language :: Python :: 3.11",
     "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
     "Operating System :: OS Independent",
     "Intended Audience :: Science/Research",
     "Topic :: Scientific/Engineering :: Physics",
@@ -70,6 +72,12 @@ test = [
     "pytest-cov",
 ]
 
+[project.scripts]
+tarang-gui = "tarang.gui.__main__:main"          # the GUI in the browser
+tarang-design = "tarang.design.__main__:main"    # the guided design in a terminal
+tarang-figures = "tarang.figures:main"           # redraw a design's figures in another style
+tarang-info = "tarang.info:main"                 # versions and cited works (for bug reports)
+
 [project.urls]
 Repository = "https://github.com/loqm/tarang"
 Issues = "https://github.com/loqm/tarang/issues"
@@ -83,3 +91,15 @@ include = ["tarang*"]                       # every package lives inside tarang/
 
 [tool.setuptools.package-data]
 "tarang.media" = ["media.json", "materials.json", "data/*.csv"]
+"tarang.design" = ["templates/*.toml"]
+"tarang" = ["references.json"]
+
+[tool.ruff]
+line-length = 110
+target-version = "py311"
+extend-exclude = ["examples", "validation", "docs"]
+
+[tool.ruff.lint]
+# errors only: syntax, undefined names, unused imports and variables, redefinitions
+select = ["E9", "F63", "F7", "F82", "F811", "F821", "F841", "F401"]
+

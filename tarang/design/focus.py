@@ -500,7 +500,7 @@ def draw_top_view(ctx, geo, res, W):
     ax.set_aspect("equal")
     ax.set(xlabel="x (µm)", ylabel="y (µm)",
            title=f"Focusing grating, {res['teeth_kind']} teeth: {len(geo['teeth'])} curved teeth, "
-                 f"full etch (blue: Si3N4 left after the etch)")
+                 f"full etch (blue: core film left after the etch)")
     ax.legend(fontsize=8, loc="upper left")
     ax.grid(alpha=0.3)
     return visuals._save(fig, ctx.path("figures", "10b_focusing_geometry.png"))

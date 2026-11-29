@@ -1,0 +1,11 @@
+name: Feature request
+description: A material, a device, a figure or a step TARANG should have
+labels: [enhancement]
+body:
+  - type: textarea
+    id: want
+    attributes:
+      label: What you would like
+      description: What you want to design or see, and why. A paper that does it helps.
+    validations:
+      required: true

@@ -132,6 +132,24 @@ def main():
     check("python -m tarang.design available", listing.returncode == 0
           and "materials" in listing.stdout, listing.stderr[-300:])
 
+    # 7. what a desktop or GUI user needs from an installed package, without the repository:
+    #    the example designs, the cited works, the command-line programs, the info report
+    from tarang.design import templates_dir
+    names = sorted(p.name for p in templates_dir().glob("design_*.toml"))
+    check("example designs shipped", names == ["design_sin1550.toml", "design_sin780.toml"],
+          ", ".join(names))
+    from tarang import info
+    n_refs = sum(len(g["refs"]) for g in info.references())
+    check("cited works shipped", n_refs > 20, f"{n_refs} references")
+    scripts = {e.name for e in metadata.entry_points(group="console_scripts")
+               if e.value.startswith("tarang.")}
+    check("command-line programs declared",
+          {"tarang-gui", "tarang-design", "tarang-figures", "tarang-info"} <= scripts,
+          ", ".join(sorted(scripts)))
+    report = subprocess.run([sys.executable, "-m", "tarang.info"], capture_output=True, text=True)
+    check("python -m tarang.info runs", report.returncode == 0 and "TARANG" in report.stdout,
+          report.stderr[-300:])
+
     print("INSTALLED-PACKAGE SMOKE TEST PASSED")
 
 

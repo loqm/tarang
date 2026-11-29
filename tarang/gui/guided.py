@@ -65,7 +65,7 @@ def page(run: Path, live_log) -> None:
     rows = data.stage_rows(run)
     statuses = {s.key: wz.step_status(run, s, rows) for s in steps}
     cur = _current(run, steps, statuses)
-    st.markdown(NAV_CSS, unsafe_allow_html=True)
+    st.markdown(NAV_CSS + SMOOTH_CSS, unsafe_allow_html=True)
     nav, main = st.columns([1.15, 3.3], gap="medium")
     with nav:
         st.markdown(theme.heading("Steps"), unsafe_allow_html=True)
@@ -103,6 +103,105 @@ def page(run: Path, live_log) -> None:
             st.rerun()
 
 
+# ------------------------------------------------------------------ figures
+SMOOTH_CSS = """<style>
+html, body, [data-testid="stAppViewContainer"], [data-testid="stMain"], section.main {
+  scroll-behavior: smooth; }
+.tarang-toc a { text-decoration: none; }
+.tarang-fig-anchor { scroll-margin-top: 4.5rem; }
+</style>"""
+
+
+def figure_style_bar(run: Path, key: str) -> str:
+    """The style the figures are shown in (screen, paper IEEE, your journal's widths,
+    slides): kept in design.toml, so the next runs and the report use it too; a button
+    redraws every kept figure of this design in it (free: no simulation)."""
+    from tarang import figures as figs
+    cfg = data.load_config(run)
+    cur = cfg.run.figure_style if cfg.run.figure_style in figs.STYLES else "screen"
+    c1, c2, c3 = st.columns([1.5, 1.4, 1.2])
+    style = c1.selectbox("Figure style", list(figs.STYLES), index=list(figs.STYLES).index(cur),
+                         format_func=lambda k: figs.STYLE_LABELS[k], key=f"figstyle:{key}:{run}",
+                         help="How figures are drawn: for the screen, a paper (IEEE column "
+                              "widths, 7–9 pt, greyscale-safe dashes), your journal's widths, "
+                              "or slides. The numbers are the same in every style.")
+    widths = list(cfg.run.figure_widths_in)
+    if style == "custom":
+        a, b = c2.columns(2)
+        widths = [a.number_input("1 column (in)", value=float(widths[0]), min_value=1.0,
+                                 max_value=20.0, step=0.01, key=f"w1:{key}:{run}",
+                                 help="Width of a figure with one column of panels: your "
+                                      "journal's column width (IEEE 3.5 in, A4 single column "
+                                      "about 3.3 in)."),
+                  b.number_input("2 columns (in)", value=float(widths[1]), min_value=1.0,
+                                 max_value=20.0, step=0.01, key=f"w2:{key}:{run}",
+                                 help="Width of a figure with several columns of panels: your "
+                                      "journal's page (text) width (IEEE 7.16 in).")]
+    if style != cur or (style == "custom" and widths != list(cfg.run.figure_widths_in)):
+        msg = wz.save_fields(run, {"run.figure_style": style, "run.figure_widths_in": widths})
+        if msg:
+            st.error(msg)
+    n_src = len(figs.sources(run))
+    if style != "screen":
+        drawn = len(list((run / figs.STYLE_SPECS[style]["folder"]).rglob("*.png"))) \
+            if (run / figs.STYLE_SPECS[style]["folder"]).exists() else 0
+        if c3.button(f"Redraw {n_src} figures", key=f"restyle:{key}:{run}",
+                     disabled=not n_src or bool(data.job(run).get("running")),
+                     help="From the figures as drawn, with the same numbers: no simulation, "
+                          "nothing to pay. Written to figures_" + style + "/."):
+            notes: list = []
+            with st.spinner("Redrawing…"):
+                done = figs.restyle(run, style, formats=cfg.run.figure_formats,
+                                    dpi=cfg.run.figure_dpi, widths=widths, notes=notes)
+            st.success(f"{len(done)} figures redrawn in figures_{style}/.")
+            for m in notes[:5]:
+                st.caption(m)
+        elif not n_src:
+            c3.caption("This design's figures were made before v0.2.0 kept them: run a step "
+                       "again (local steps are free) to redraw its figures in any style.")
+        else:
+            c3.caption(f"{drawn} drawn in this style so far.")
+    return style
+
+
+def _figure_cards(run: Path, figs_list, key: str, style: str = "screen",
+                  toc: bool = True) -> None:
+    """Each figure in a card: its title, what it shows and why it is there, the figure (in the
+    chosen style when drawn), the caption the paper styles move off the figure, and its
+    numbers to download. Several figures get a contents list that scrolls to each."""
+    from tarang.gui import figure_notes as fn
+    figs_list = [Path(f) for f in figs_list]
+    if toc and len(figs_list) > 3:
+        items = " · ".join(f'<a href="#{fn.anchor(f.name)}">{fn.note(f.name)[0]}</a>'
+                           for f in figs_list)
+        st.markdown(f'<div class="tarang-toc"><small>Jump to: {items}</small></div>',
+                    unsafe_allow_html=True)
+    for f in figs_list:
+        title, what, why = fn.note(f.name)
+        shown = fn.styled(f, style)
+        with st.container(border=True):
+            st.markdown(f'<div id="{fn.anchor(f.name)}" class="tarang-fig-anchor"></div>'
+                        f'<b style="font-size:1.05rem">{title}</b> '
+                        f'<small style="opacity:0.6">· {f.name}</small>', unsafe_allow_html=True)
+            if what:
+                st.markdown(f"<small><b>Shows</b> {what}<br><b>Why</b> {why}</small>",
+                            unsafe_allow_html=True)
+            st.image(str(shown), width="stretch")
+            cap = fn.caption_of(shown) if shown != f else None
+            if cap:
+                st.caption("Caption: " + " ".join(
+                    f"{k}: {v}" if k not in ("figure", "panel") else str(v)
+                    for k, v in cap.items() if not isinstance(v, list))[:600])
+            extras = [p for p in (shown.with_name(shown.stem + "_data.csv"),
+                                  shown.with_name(shown.stem + "_meta.json")) if p.exists()]
+            if extras:
+                cols = st.columns(len(extras) + 2)
+                for j, p in enumerate(extras):
+                    cols[j].download_button(
+                        "Numbers (CSV)" if p.suffix == ".csv" else "Labels (JSON)", p.read_bytes(),
+                        file_name=f"{run.name}_{p.name}", key=f"dl:{key}:{p}")
+
+
 # ------------------------------------------------------------------ step 1
 def start_step(run: Path, cfg) -> None:
     goal, coupling = wz._goal(cfg), wz._coupling(cfg)
@@ -114,7 +213,10 @@ def start_step(run: Path, cfg) -> None:
         _img(il.spirals())
     goal_new = st.radio("Goal", ["comb_ring", "loss_test"], index=0 if goal == "comb_ring" else 1,
                         format_func=lambda k: wz.CHOICE_LABELS[k], horizontal=True,
-                        label_visibility="collapsed", key=f"goal:{run}")
+                        label_visibility="collapsed", key=f"goal:{run}",
+                        help="Ring for a comb: dispersion, ring, gap, couplers and the LLE "
+                             "inputs. Test waveguides: spirals and a cutback to measure the "
+                             "propagation loss of your process first.")
     st.markdown("##### 2. How does light get on and off the chip?")
     a, b = st.columns(2)
     with a:
@@ -123,7 +225,10 @@ def start_step(run: Path, cfg) -> None:
         _img(il.edge_coupler())
     coupling_new = st.radio("Coupling", ["grating", "edge"], index=0 if coupling == "grating" else 1,
                             format_func=lambda k: wz.CHOICE_LABELS[k], horizontal=True,
-                            label_visibility="collapsed", key=f"coupling:{run}")
+                            label_visibility="collapsed", key=f"coupling:{run}",
+                            help="Grating couplers: light in and out from above with a cleaved "
+                                 "fibre, no chip dicing. Edge couplers: a lensed fibre at the "
+                                 "polished chip edge, broadband and polarisation-friendly.")
     values = {"run.goal": goal_new, "run.coupling": coupling_new}
     if coupling_new == "grating":
         st.markdown("##### 3. Which grating couplers?")
@@ -133,13 +238,21 @@ def start_step(run: Path, cfg) -> None:
         a, b, c = st.columns(3)
         with a:
             _img(il.grating_uniform(), 260)
-            st.checkbox("Uniform", value=True, disabled=True, key="gc_u")
+            st.checkbox("Uniform", value=True, disabled=True, key="gc_u",
+                        help="Always designed: one period and fill factor along the whole "
+                             "grating (2D FDTD).")
         with b:
             _img(il.grating_apodised(), 260)
-            values["apodise.run"] = st.checkbox("Apodised", value=bool(cfg.apodise.run), key="gc_a")
+            values["apodise.run"] = st.checkbox(
+                "Apodised", value=bool(cfg.apodise.run), key="gc_a",
+                help="Also design a grating whose teeth change along its length, to shape the "
+                     "beam to the fibre mode: higher efficiency, a few more 2D runs (priced).")
         with c:
             _img(il.grating_focusing(), 260)
-            values["focus.run"] = st.checkbox("Focusing", value=bool(cfg.focus.run), key="gc_f")
+            values["focus.run"] = st.checkbox(
+                "Focusing", value=bool(cfg.focus.run), key="gc_f",
+                help="Also design a compact focusing grating with curved teeth (no long "
+                     "taper); checked in one 3D run (priced).")
     else:
         st.markdown("##### 3. Your lensed fibre")
         a, b = st.columns([1, 1.2])
@@ -150,38 +263,62 @@ def start_step(run: Path, cfg) -> None:
                 "Spot size, MFD (µm)", value=float(cfg.edge.fiber_mfd_um), min_value=0.5, step=0.1,
                 help="Mode-field diameter of the lensed fibre's spot (datasheet).")
             values["edge.mfd_tolerance_um"] = st.number_input(
-                "Its tolerance ± (µm)", value=float(cfg.edge.mfd_tolerance_um), min_value=0.0, step=0.1)
+                "Its tolerance ± (µm)", value=float(cfg.edge.mfd_tolerance_um), min_value=0.0, step=0.1,
+                help="How far the real spot size may differ from the datasheet value; the "
+                     "facet is chosen to stay good over this range.")
             st.caption("The waveguide widens to a wide facet at the chip edge (no top cladding "
                        "needed).")
     st.markdown("##### 4. Wavelength, film and materials")
     a, b, c = st.columns(3)
-    values["run.name"] = a.text_input("Design name", value=str(cfg.run.name))
+    values["run.name"] = a.text_input("Design name", value=str(cfg.run.name),
+                                      help="Names the folder under design_runs and every "
+                                           "exported file (letters, digits, _ and -).")
     values["run.wavelength_um"] = b.number_input("Design wavelength (µm)", value=float(cfg.run.wavelength_um),
-                                                 min_value=0.3, max_value=5.0, step=0.01, format="%.3f")
+                                                 min_value=0.3, max_value=5.0, step=0.01, format="%.3f",
+                                                 help="The pump wavelength in vacuum, µm "
+                                                      "(1.55 for 1550 nm). Every design is made "
+                                                      "for this wavelength.")
     film = c.text_input("Film thickness, if fixed (µm)", value="" if cfg.stack.core_height_um is None
                         else f"{cfg.stack.core_height_um:g}", placeholder="e.g. 0.7; empty: heights are mapped",
                         help="In µm (0.7 for a 700 nm film): the wafer you have or ordered. Empty: "
                              "several heights are mapped in the Cross-section step.")
+    wl = float(values["run.wavelength_um"])
+    a, b, c = st.columns(3)
+    values["materials.core"] = _material_picker(a, "Core material", "core", cfg.materials.core, run, wl)
+    values["materials.box"] = _material_picker(b, "BOX material", "box", cfg.materials.box, run, wl)
+    values["materials.cladding"] = _material_picker(c, "Top cladding", "cladding",
+                                                    cfg.materials.cladding, run, wl)
     a, b, c = st.columns(3)
     values["stack.box_height_um"] = a.number_input("BOX thickness (µm)", value=float(cfg.stack.box_height_um),
-                                                   min_value=0.5, step=0.5)
-    values["materials.core"] = b.text_input("Core material", value=str(cfg.materials.core),
-                                            help="A key in tarang/media/media.json or a CSV path.")
-    values["materials.cladding"] = c.text_input("Top cladding", value=str(cfg.materials.cladding),
-                                                help="air for an air-clad chip")
+                                                   min_value=0.5, step=0.5,
+                                                   help="The buried oxide under the core. Thick "
+                                                        "enough (a few µm) keeps the mode off the "
+                                                        "silicon handle; the gratings' "
+                                                        "efficiency also depends on it.")
+    if str(values["materials.cladding"]).lower() not in {"air", "none", ""}:
+        values["stack.cladding_height_um"] = b.number_input(
+            "Top cladding thickness (µm)", value=float(cfg.stack.cladding_height_um), min_value=0.1,
+            step=0.5, help="The deposited cladding above the core, measured from the BOX top.")
     presets = wz._choices()["ring.loss_preset"]
     values["ring.loss_preset"] = st.selectbox(
         "Propagation loss to start from (each from a publication; your measured values replace them)",
         presets, index=presets.index(cfg.ring.loss_preset) if cfg.ring.loss_preset in presets else 0,
-        format_func=wz.preset_label, key=f"preset:{run}")
+        format_func=wz.preset_label, key=f"preset:{run}",
+        help="The scattering and absorption loss the ring and the device stages start from, "
+             "each from a published process (Help → References). Measured a ring's Q or a "
+             "cutback? Enter it under Your measured values: it replaces these.")
     st.caption(wz.preset_detail(values["ring.loss_preset"])
                + " For an air-clad, fully etched film, typical_ebl is the realistic start; the "
                  "other two papers are oxide-clad.")
-    if st.button("Save and continue", type="primary"):
+    shape_problem = _shape_panel(run, cfg, values, film)
+    if st.button("Save and continue", type="primary", disabled=bool(shape_problem)):
         try:
             values["stack.core_height_um"] = float(film) if film.strip() else None
         except ValueError:
             st.error("Film thickness: a number in µm (0.7 for 700 nm), or empty.")
+            return
+        if not str(values["materials.core"]).strip():
+            st.error("Core material: pick one, or type a media.json key or a CSV path.")
             return
         msg = wz.save_fields(run, values)
         if msg:
@@ -192,6 +329,100 @@ def start_step(run: Path, cfg) -> None:
             steps = wz.steps_for(new)
             _go(run, steps[1].key)
             st.rerun()
+
+
+def _material_picker(col, label: str, role: str, current, run: Path, wl: float) -> str:
+    """A material from the registry, or OTHER with a typed key or CSV path; its line of
+    properties at the design wavelength underneath."""
+    opts = wz.material_options(role)
+    cur = str(current or ("air" if role == "cladding" else ""))
+    idx = opts.index(cur) if cur in opts else len(opts) - 1
+    pick = col.selectbox(label, opts, index=idx, key=f"mat:{role}:{run}",
+                         format_func=lambda k: k if k == wz.OTHER else il._short(k) + f"  ({k})",
+                         help="From TARANG's material registry: each with its index table, Kerr "
+                              "index, thermo-optic coefficient and transparency window, and their "
+                              "sources (Help → References). 'other' takes any media.json key "
+                              "or your own CSV (wavelength in µm, n, k).")
+    if pick == wz.OTHER:
+        pick = col.text_input(f"{label}: key or CSV path", value="" if cur in opts else cur,
+                              key=f"mat-other:{role}:{run}",
+                              help="A key in tarang/media/media.json, or the path of a CSV with "
+                                   "columns wavelength (µm), n, k.").strip()
+    if pick:
+        col.caption(wz.material_caption(pick, wl))
+    return pick
+
+
+def _shape_panel(run: Path, cfg, values: dict, film: str) -> str:
+    """Step 1, section 5: the cross-section shape, its settings and a live drawing of the
+    stack (redrawn on every change). Puts the [stack] settings in ``values``; returns ''
+    or why this shape cannot be built (Save is then disabled)."""
+    from tarang.waveguide.dispersion_mapping.profile import Profile
+    st.markdown("##### 5. Cross-section shape")
+    st.caption("How the core is etched and what it stands on. The drawing follows your "
+               "choices; the map then varies the core's height and width.")
+    shapes = list(wz.SHAPES)
+    cur = wz.shape_of(cfg)
+    left, right = st.columns([1, 1.1])
+    with left:
+        shape = st.radio("Shape", shapes, index=shapes.index(cur),
+                         format_func=lambda k: wz.SHAPES[k][0], key=f"shape:{run}",
+                         help="How the core is etched and what it stands on. Enters every mode "
+                              "solve and every 3D run that holds the waveguide.")
+        stk = cfg.stack
+        given = {}
+        if shape in ("rib", "pedestal"):
+            given["slab_um"] = st.number_input(
+                "Slab thickness left by the etch (µm)", value=float(stk.slab_um or 0.1),
+                min_value=0.0, step=0.01, format="%.3f", key=f"slab:{run}",
+                help="Core material left at the bottom of a partial etch, µm; thinner than the "
+                     "film.")
+        if shape == "pedestal":
+            given["slab_width_um"] = st.number_input(
+                "Slab width (µm)", value=float(stk.slab_width_um or 3.0), min_value=0.0, step=0.1,
+                key=f"slabw:{run}", help="Total width of the slab, centred under the core; "
+                                          "wider than the core.")
+        if shape == "recess":
+            given["box_recess_um"] = st.number_input(
+                "BOX etched beside the core (µm)", value=float(stk.box_recess_um or 0.3),
+                min_value=0.0, step=0.05, format="%.3f", key=f"rec:{run}",
+                help="How deep the BOX is etched away beside the core (an oxide window), µm; "
+                     "the cladding (or air) fills it.")
+            given["box_undercut_um"] = st.number_input(
+                "Undercut under each core edge (µm)", value=float(stk.box_undercut_um or 0.0),
+                min_value=0.0, step=0.01, format="%.3f", key=f"und:{run}",
+                help="How far the etch reaches back under each core edge, µm (an isotropic "
+                     "etch); less than half the core width.")
+            opts_p = ["(the BOX)"] + wz.material_options("box")[:-1]
+            ped = st.selectbox("Pedestal material", opts_p,
+                               index=opts_p.index(stk.pedestal_material)
+                               if stk.pedestal_material in opts_p else 0, key=f"ped:{run}",
+                               help="What the pedestal under the core is made of: the BOX "
+                                    "itself, or another layer deposited under the core.")
+            given["pedestal_material"] = "" if ped == "(the BOX)" else ped
+    vals = wz.shape_values(shape, given)
+    values.update(vals)
+    try:
+        H_film = float(film) if film.strip() else None
+    except ValueError:
+        H_film = None
+    H, W = wz.preview_size(cfg)
+    H = H_film or H
+    box = float(values.get("stack.box_height_um", cfg.stack.box_height_um))
+    problem = wz.shape_problem(vals, H, W, box)
+    v = {k.split(".", 1)[1]: x for k, x in vals.items()}
+    prof = Profile(slab_um=float(v["slab_um"]), slab_width_um=v["slab_width_um"],
+                   recess_um=float(v["box_recess_um"]), undercut_um=float(v["box_undercut_um"]),
+                   pedestal=str(v["pedestal_material"]))
+    with right:
+        _img(il.cross_section(H, W, box, values.get("materials.cladding", cfg.materials.cladding),
+                              values.get("materials.core", cfg.materials.core),
+                              values.get("materials.box", cfg.materials.box),
+                              None if problem else prof,
+                              title=f"Your stack (drawn at {H * 1e3:.0f} × {W * 1e3:.0f} nm)"), 360)
+        if problem:
+            st.error(f"This shape cannot be built: {problem}.")
+    return problem
 
 
 # ------------------------------------------------------------------ the other steps
@@ -298,7 +529,9 @@ def cross_section_choice(run: Path) -> None:
             for c in cands]
     edited = st.data_editor(rows, hide_index=True, key="xs_table", width="stretch",
                             disabled=list(cols),
-                            column_config={"compare": st.column_config.CheckboxColumn("compare")})
+                            column_config={"compare": st.column_config.CheckboxColumn(
+                                "compare", help="Tick to compare this candidate side by side "
+                                                "(local, free).")})
     chosen = [wz.hw_key(c) for c, r in zip(cands, edited) if r.get("compare")]
     if st.button(f"Compare the {len(chosen)} ticked candidates (free)", disabled=running or not chosen,
                  key="xs_compare"):
@@ -313,16 +546,15 @@ def cross_section_choice(run: Path) -> None:
         with st.container(border=True):
             st.markdown(f"**Compared** at {comp.get('steps')} steps/λ; bend R = {comp.get('radius_um')} µm")
             _table(comp.get("rows") or [])
-            figs = wz.comparison_figures(run)
-            cols = st.columns(2)
-            for j, f in enumerate(figs):
-                cols[j % 2].image(str(f), caption=f.name, width="stretch")
+            _figure_cards(run, wz.comparison_figures(run), "compare", "screen", toc=False)
     done = {wz.hw_key(r) for r in (comp or {}).get("rows") or []}
     labels = [f"{c['H_um']} × {c['W_um']} µm: D = {wz.cand_D(c):.0f} ps/(nm·km), "
               f"{c.get('target_neighbours', '?')} neighbours also targets"
               + ("  (recommended)" if k == 0 else "") + ("  (compared)" if wz.hw_key(c) in done else "")
               for k, c in enumerate(cands)]
-    i = st.selectbox("Cross-section", range(len(cands)), format_func=lambda k: labels[k], key="xs_pick")
+    i = st.selectbox("Cross-section", range(len(cands)), format_func=lambda k: labels[k], key="xs_pick",
+                     help="The core height × width every later step uses. The first is the most "
+                          "robust target (most neighbours within the tolerance box also targets).")
     if st.button("Use this cross-section and check it", type="primary", disabled=running):
         msg = wz.choose_cross_section(run, cands[i]["H_um"], cands[i]["W_um"])
         if msg:
@@ -332,14 +564,12 @@ def cross_section_choice(run: Path) -> None:
             st.rerun()
 
 
-def suite_panel(run: Path, s, skip=()) -> None:
+def suite_panel(run: Path, s, skip=(), style: str = "screen") -> None:
     """The step's dispersion-engineering figures (map, candidates, convergence, ...)."""
     groups = [(t, g) for t, g in wz.suite(run, s) if t not in skip]
     for k, (title, figs) in enumerate(groups):
         with st.expander(f"{title} ({len(figs)})", expanded=k < 2 and s.key == "cross_section"):
-            cols = st.columns(2) if len(figs) > 2 else [st.container()]
-            for j, f in enumerate(figs):
-                cols[j % len(cols)].image(str(f), caption=f.relative_to(run).as_posix(), width="stretch")
+            _figure_cards(run, figs, f"{s.key}:{k}", style, toc=len(figs) > 3)
     m = data.latest_map(run) if s.key == "cross_section" else None
     p = next((q for q in (run / "tables" / "map_target_geometries.csv",
                           m / "target_geometries.csv" if m else None) if q is not None and q.exists()), None)
@@ -383,11 +613,13 @@ def results_panel(run: Path, s, status: str) -> None:
             st.image(str(p), caption="design.gds as it goes to the mask", width="stretch")
             gds = run / "layout" / "design.gds"
             st.download_button("Download design.gds", gds.read_bytes(), file_name=f"{run.name}_design.gds")
+    style = "screen"
+    if figs or wz.suite(run, s):
+        st.markdown(theme.heading("Figures"), unsafe_allow_html=True)
+        style = figure_style_bar(run, s.key)
     if figs:
-        with st.expander(f"Figures ({len(figs)})", expanded=True):
-            for f in figs:
-                st.image(str(f), caption=f.name, width="stretch")
-    suite_panel(run, s)
+        _figure_cards(run, figs, s.key, style)
+    suite_panel(run, s, style=style)
     if s.key == "report":
         downloads(run)
         rows = data.summary_rows(run)
@@ -442,7 +674,9 @@ def stage_step(run: Path, cfg, s, status: str, live_log) -> None:
     results_panel(run, s, status)
     with st.expander("All settings (design.toml, advanced)"):
         p = run / "design.toml"
-        text = st.text_area("design.toml", p.read_text(encoding="utf-8"), height=360, key=f"toml:{s.key}")
+        text = st.text_area("design.toml", p.read_text(encoding="utf-8"), height=360, key=f"toml:{s.key}",
+                            help="Every setting of this design with its explanation. Checked "
+                                 "when saved: a file that does not read back is not saved.")
         if st.button("Save design.toml", key=f"tomlsave:{s.key}"):
             from tarang.design.config import DesignConfig
             tmp = run / ".design.toml.check"

@@ -47,7 +47,8 @@ C_UM_PS = td.C_0 / 1e12                # speed of light in um/ps
 SI_HANDLE = td.Medium(permittivity=3.4757 ** 2)
 AIR_KEYS = (None, "", "air", "none")
 
-# Defaults: stoichiometric LPCVD Si3N4 (Luke et al.) on Malitson fused silica, air top
+# Defaults (any key of media.json or a CSV path can replace them): stoichiometric LPCVD
+# Si3N4 (Luke et al.) on Malitson fused silica, air top
 DEFAULT_CORE = "si3n4"
 DEFAULT_SUBSTRATE = "sio2"
 

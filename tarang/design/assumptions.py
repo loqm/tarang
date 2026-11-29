@@ -46,6 +46,27 @@ MATERIAL_VALUES = {
 }
 
 
+
+#: absorption note per material family (materials.json "family"); "" for a CSV or unknown key
+ABSORPTION_NOTES = {
+    "si3n4": "Unannealed LPCVD/PECVD nitride absorbs near 1520 nm (N-H bonds); use a larger "
+             "value for unannealed films.",
+    "ta2o5": "Sputtered tantala is usually annealed in oxygen to lower its absorption; use the "
+             "value measured on your film.",
+    "iii-v": "Below the band gap the loss comes mostly from the etched surfaces; two-photon "
+             "absorption is checked in the materials stage. Use the value measured on your film.",
+    "si": "Silicon adds two-photon and free-carrier absorption at high power below about "
+          "2.2 um; the loss here is the linear part only.",
+}
+
+
+def absorption_note(core) -> str:
+    """The absorption note for the core's material family (a generic one otherwise)."""
+    from tarang.media.materials import info
+    inf = info(core)
+    return ABSORPTION_NOTES.get(inf.family if inf else "",
+                                "Use the absorption measured on your film.")
+
 def material_value(cfg, name: str) -> tuple[Optional[float], str]:
     """(value, source) of a material property ('n2', 'dn_dT_core', 'dn_dT_box'): your
     setting if given, otherwise the published value recorded for the material in
@@ -144,8 +165,7 @@ def table(cfg, results: Optional[dict] = None) -> list[dict]:
              source=loss_source(cfg, "scattering"), note=p["note"]),
         dict(quantity="absorption loss", value=absl, unit="dB/cm",
              source=loss_source(cfg, "absorption"),
-             note="Unannealed LPCVD/PECVD nitride absorbs near 1520 nm (N-H bonds); use a "
-                  "larger value for unannealed films."),
+             note=absorption_note(cfg.materials.core)),
         _material_row(cfg, "n2", "Threshold, gamma and the LLE inputs (threshold ±~2x)."),
         dict(quantity="nonlinear coefficient model",
              value=str(getattr(cfg.assumptions, "gamma_model", "vectorial")), unit="",

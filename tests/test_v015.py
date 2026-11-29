@@ -5,7 +5,6 @@ coupling's decay rate comes from gaps spread over 0.2 um."""
 from __future__ import annotations
 
 import io
-import math
 from types import SimpleNamespace
 
 import numpy as np

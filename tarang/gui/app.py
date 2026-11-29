@@ -60,7 +60,7 @@ def _table(rows, **kw):
 # ------------------------------------------------------------------ sidebar
 def sidebar(root_default: str):
     if theme.active():
-        st.sidebar.markdown(theme.brand("TARANG", "SiN microring design"),
+        st.sidebar.markdown(theme.brand("TARANG", "Microring and waveguide design"),
                             unsafe_allow_html=True)
         st.sidebar.caption("Microrings and test waveguides, with grating or edge couplers")
     else:
@@ -76,14 +76,21 @@ def sidebar(root_default: str):
         run = None
     else:
         labels = [f"{p.name}  ({p.parent})" for p in runs]
-        i = st.sidebar.selectbox("Design", range(len(runs)), format_func=lambda k: labels[k])
+        i = st.sidebar.selectbox("Design", range(len(runs)), format_func=lambda k: labels[k],
+                                 help="The design folders found in the folder above (each "
+                                      "holds a design.toml).")
         run = runs[i]
     with st.sidebar.expander("New design"):
-        name = st.text_input("Name", value="my_design")
+        name = st.text_input("Name", value="my_design",
+                             help="The new design's folder name (letters, digits, _ and -).")
         wl = st.number_input("Wavelength (µm)", value=1.55, min_value=0.3, max_value=5.0, step=0.01,
-                             format="%.3f")
-        ex = sorted((Path(__file__).resolve().parents[2] / "examples").glob("design_*.toml"))
-        pick = st.selectbox("Start from", ["defaults"] + [e.name for e in ex])
+                             format="%.3f", help="The pump wavelength in vacuum (1.55 for "
+                                                 "1550 nm); changeable in step 1.")
+        from tarang.design import templates_dir
+        ex = sorted(templates_dir().glob("design_*.toml"))      # shipped with the package
+        pick = st.selectbox("Start from", ["defaults"] + [e.name for e in ex],
+                            help="Defaults, or one of the worked examples (the paper's "
+                                 "Si3N4 designs at 1550 and 780 nm) to start from.")
         if st.button("Create"):
             try:
                 example = None if pick == "defaults" else next(e for e in ex if e.name == pick)
@@ -92,12 +99,17 @@ def sidebar(root_default: str):
                 st.rerun()
             except Exception as err:                                  # noqa: BLE001
                 st.error(str(err))
+    views = (["Guided design", "All results", "Your measured values"] if run is not None
+             else []) + ["Help"]
+    if st.session_state.get("mode") not in views:        # e.g. the last design was removed
+        st.session_state["mode"] = views[0]
+    st.sidebar.radio("View", views, key="mode",
+                     help="Guided: one step at a time, with what each step recommends. All "
+                          "results: every stage, figure, table and file at once. Your measured "
+                          "values: losses, Q, coupler loss, film and fibre values from your own "
+                          "chips, replacing the assumed ones. Help: getting started, a "
+                          "glossary, every cited paper with a link, and this installation.")
     if run is not None:
-        st.sidebar.radio("View", ["Guided design", "All results", "Your measured values"], key="mode",
-                         help="Guided: one step at a time, with what each step recommends. All "
-                              "results: every stage, figure, table and file at once. Your measured "
-                              "values: losses, Q, coupler loss, film and fibre values from your own "
-                              "chips, replacing the assumed ones.")
         credits_panel(run)
         from tarang.gui import guided
         guided.jobs_box(run, where=st.sidebar)
@@ -158,8 +170,12 @@ def credits_panel(run: Path):
             st.sidebar.caption(f"Account: **{acc['credit']:.2f} FC**, valid until {acc.get('expires') or '?'}"
                                + (" (EXPIRED)" if acc.get("expired") else ""))
     with st.sidebar.form("limits"):
-        tot = st.number_input("Limit for this design (FC)", value=float(c["limit"]), min_value=0.0, step=0.5)
-        per = st.number_input("Largest single cloud run (FC)", value=float(c["per_run"]), min_value=0.01, step=0.25)
+        tot = st.number_input("Limit for this design (FC)", value=float(c["limit"]), min_value=0.0, step=0.5,
+                              help="FlexCredits all cloud steps of this design may spend "
+                                   "together; a step that would go over stops before it starts.")
+        per = st.number_input("Largest single cloud run (FC)", value=float(c["per_run"]), min_value=0.01, step=0.25,
+                              help="No single Tidy3D simulation above this estimate is "
+                                   "started; it is reported for you to decide.")
         if st.form_submit_button("Save limits"):
             credit = (acc or {}).get("credit")
             msg = data.set_limits(run, total=tot, per_run=per, credit=credit)
@@ -248,8 +264,8 @@ def tab_device(run: Path):
     if not figs:
         st.info("Run the 'device' stage (free) for the fibre-to-fibre spectrum and every resonance.")
         return
-    for f in figs:
-        st.image(str(f), caption=f.name, width="stretch")
+    from tarang.gui.guided import _figure_cards
+    _figure_cards(run, figs, "device", data.load_config(run).run.figure_style, toc=False)
     rows = data.read_csv(run / "tables" / "device_resonances.csv")
     st.markdown("**Every resonance** (`tables/device_resonances.csv`)")
     _table(rows, height=320)
@@ -260,11 +276,13 @@ def tab_figures(run: Path):
     if not groups:
         st.info("No figures yet.")
         return
+    from tarang.gui.guided import SMOOTH_CSS, _figure_cards, figure_style_bar
+    st.markdown(SMOOTH_CSS, unsafe_allow_html=True)
+    style = figure_style_bar(run, "all")
     names = [g for g, _ in groups]
     pick = st.selectbox("Group", names, help="figures/ in the report's order, then the "
                         "dispersion-engineering figures kept under results/")
-    for f in dict(groups)[pick]:
-        st.image(str(f), caption=str(f), width="stretch")
+    _figure_cards(run, dict(groups)[pick], f"all:{pick}", style)
 
 
 def tab_tables(run: Path):
@@ -272,7 +290,8 @@ def tab_tables(run: Path):
     if not tabs:
         st.info("No tables yet.")
         return
-    i = st.selectbox("Table", range(len(tabs)), format_func=lambda k: tabs[k].relative_to(run).as_posix())
+    i = st.selectbox("Table", range(len(tabs)), format_func=lambda k: tabs[k].relative_to(run).as_posix(),
+                     help="Every CSV table the design wrote (tables/ and the map's results).")
     p = tabs[i]
     st.caption(str(p))
     _table(data.read_csv(p, limit=5000), height=420)
@@ -311,7 +330,9 @@ def tab_settings(run: Path):
     p = run / "design.toml"
     st.caption(f"{p.resolve()}: every setting with its explanation. Changing a stage's settings "
                "makes that stage and the ones after it run again.")
-    text = st.text_area("design.toml", p.read_text(encoding="utf-8"), height=520)
+    text = st.text_area("design.toml", p.read_text(encoding="utf-8"), height=520,
+                        help="Every setting with its explanation. Checked when saved: a file "
+                             "that does not read back is not saved.")
     if st.button("Save settings"):
         from tarang.design.config import DesignConfig
         tmp = run / ".design.toml.check"
@@ -337,6 +358,10 @@ def main():
     if theme.active():
         st.markdown(theme.css(), unsafe_allow_html=True)
     run = sidebar(_args().root)
+    if st.session_state.get("mode") == "Help":
+        from tarang.gui import help as help_page
+        help_page.page()
+        return
     if run is None:
         st.title("TARANG design")
         st.write("Choose the folder with your designs on the left (each design folder holds a "

@@ -166,7 +166,7 @@ def test_a_legend_under_a_panel_wider_than_the_figure_gets_one_column(tmp_path, 
         ax.plot([0, 1], [k, k], label=f"a fairly long legend label number {k}")
     ax.legend(loc="upper center", bbox_to_anchor=(0.5, -0.14), ncol=2)
     figs.save(fig, tmp_path / "wide.png", close=False)
-    assert fig.get_size_inches()[0] == pytest.approx(3.4)
+    assert fig.get_size_inches()[0] == pytest.approx(figs.ONE_COLUMN_IN)
     assert ax.get_legend()._ncols == 1
     plt.close(fig)
 

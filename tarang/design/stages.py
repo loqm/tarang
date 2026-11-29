@@ -46,7 +46,8 @@ class Context:
         from tarang.design import visuals
         try:
             visuals.configure(cfg.run.figure_formats, cfg.run.figure_dpi,
-                              cfg.run.figure_style, cfg.run.figure_data)
+                              cfg.run.figure_style, cfg.run.figure_data,
+                              widths=cfg.run.figure_widths_in)
         except ValueError as err:
             ui.say(f"  ({err}; using png + pdf)")
         self.stage = ""

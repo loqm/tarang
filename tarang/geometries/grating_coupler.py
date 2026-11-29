@@ -1,7 +1,7 @@
 """
 tarang.geometries.grating_coupler.py
 
-Defines the geometry and simulation parameters for the SiN grating coupler.
+Defines the geometry and simulation parameters for a grating coupler in any core film.
 Optimized to terminate directly at the bottom of the SiO2 BOX layer to cut compute costs,
 BUT properly supports a substrate layer when requested so your interference physics doesn't die.
 

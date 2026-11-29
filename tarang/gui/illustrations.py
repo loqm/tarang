@@ -14,7 +14,7 @@ import math
 import numpy as np
 
 W, H = 320, 190
-CORE = "#d9822b"          # Si3N4
+CORE = "#d9822b"          # the core film
 BOX = "#a9c9e8"           # SiO2
 SI = "#9aa5b4"            # silicon handle
 BEAM = "#e63946"          # light
@@ -193,33 +193,83 @@ def edge_coupler() -> str:
 
 
 # ------------------------------------------------------------------ steps
-def cross_section(Hc: float = 0.7, Wc: float = 1.0, box: float = 4.0, cladding: str = "air") -> str:
-    s = 60.0                                 # px per um for the core
-    s = min(s, 120 / max(Wc, 0.1), 70 / max(Hc, 0.1))
-    base = 128
-    body = [f'<rect x="20" y="{base + 18}" width="280" height="26" fill="{SI}"/>',
-            f'<rect x="20" y="{base}" width="280" height="18" fill="{BOX}"/>']
-    if str(cladding).lower() != "air":
-        body.append(f'<rect x="20" y="{base - Hc * s - 22}" width="280" height="{Hc * s + 22}" fill="#cfe6d8" '
-                    'opacity="0.8"/>')
+def _short(key) -> str:
+    """A material key as a short label (a CSV path as its file name)."""
+    k = str(key or "")
+    if k.lower().endswith(".csv"):
+        k = k.replace("\\", "/").rsplit("/", 1)[-1][:-4]
+    return {"si3n4": "Si₃N₄", "sio2": "SiO₂", "ta2o5": "Ta₂O₅", "gap": "GaP",
+            "al0.2ga0.8as": "Al₀.₂Ga₀.₈As", "si": "Si"}.get(k.lower(), k)
+
+
+def cross_section(Hc: float = 0.7, Wc: float = 1.0, box: float = 4.0, cladding: str = "air",
+                  core: str = "si3n4", box_material: str = "sio2", profile=None,
+                  title: str = "Cross-section") -> str:
+    """The stack across the waveguide: handle, BOX, the core (H x W) with the optional slab,
+    BOX recess, undercut and pedestal, and the top cladding. Core and slab to scale with
+    each other; BOX and handle not to scale."""
+    clad_air = str(cladding).lower() in {"air", "none", ""}
+    p = profile
+    s_um = float(getattr(p, "slab_um", 0) or 0)
+    sw = getattr(p, "slab_width_um", None)
+    d = float(getattr(p, "recess_um", 0) or 0)
+    u = float(getattr(p, "undercut_um", 0) or 0)
+    ped_mat = str(getattr(p, "pedestal", "") or "")
+    span = max(Wc, float(sw or 0) if s_um else 0.0, 0.1)
+    s = min(60.0, 120 / span, 70 / max(Hc + d, 0.1))            # px per um
+    base = 128                                                  # BOX top (z = 0)
+    body = [f'<rect x="20" y="{base + 30}" width="280" height="22" fill="{SI}"/>',
+            f'<rect x="20" y="{base}" width="280" height="30" fill="{BOX}"/>']
+    fill = "#cfe6d8" if not clad_air else CARD
+    if d:                                                        # recess beside the pedestal
+        dd = d * s
+        body.append(f'<rect x="20" y="{base:.1f}" width="280" height="{min(dd, 14):.1f}" fill="{fill}"/>')
+        pw = max(Wc - 2 * u, 0.0) * s
+        ped_col = BOX if not ped_mat else "#b7a6d9"
+        body.append(f'<rect x="{160 - pw / 2:.1f}" y="{base:.1f}" width="{pw:.1f}" '
+                    f'height="{min(dd, 14):.1f}" fill="{ped_col}"/>')
+    if not clad_air:
+        body.append(f'<rect x="20" y="{base - Hc * s - 22:.1f}" width="280" height="{Hc * s + 22:.1f}" '
+                    f'fill="#cfe6d8" opacity="0.8"/>')
+    if s_um:                                                     # slab of core material
+        swid = 280 if sw is None else float(sw) * s
+        body.append(f'<rect x="{160 - swid / 2:.1f}" y="{base - s_um * s:.1f}" width="{swid:.1f}" '
+                    f'height="{s_um * s:.1f}" fill="{CORE}"/>')
     x0 = 160 - Wc * s / 2
     body.append(f'<rect x="{x0:.1f}" y="{base - Hc * s:.1f}" width="{Wc * s:.1f}" height="{Hc * s:.1f}" '
                 f'fill="{CORE}"/>')
     body.append(_label(160, base - Hc * s - 8, f"W = {Wc * 1e3:.0f} nm", 11, color=INK))
     body.append(_label(x0 + Wc * s + 8, base - Hc * s / 2 + 4, f"H = {Hc * 1e3:.0f} nm", 11, "start", INK))
-    body.append(_label(36, base + 13, f"BOX (SiO₂) {box:g} µm", 10, "start", INK))
-    body.append(_label(36, base + 36, "Si handle", 10, "start", INK))
-    body.append(_label(40, 40, "air" if str(cladding).lower() == "air" else str(cladding), 11, "start"))
-    return _svg("".join(body), "Cross-section")
+    body.append(_label(160, base - Hc * s / 2 + 4, _short(core), 10, color=INK))
+    notes = []
+    if s_um:
+        notes.append(f"slab {s_um * 1e3:g} nm" + ("" if sw is None else f", {float(sw):g} µm wide"))
+    if d:
+        notes.append(f"recess {d * 1e3:g} nm, undercut {u * 1e3:g} nm"
+                     + (f", {_short(ped_mat)} pedestal" if ped_mat else ""))
+    if notes:
+        body.append(_label(300, 40, "; ".join(notes), 9.5, "end", INK))
+    body.append(_label(36, base + 25, f"BOX ({_short(box_material)}) {box:g} µm", 10, "start", INK))
+    body.append(_label(36, base + 45, "Si handle", 10, "start", INK))
+    body.append(_label(40, 40 if not notes else 56,
+                       "air" if clad_air else _short(cladding), 11, "start"))
+    return _svg("".join(body), title)
 
 
-def materials() -> str:
+def materials(core: str = "si3n4", box_material: str = "sio2", wl_um: float = 1.55) -> str:
+    """Two index curves, labelled with the design's core and BOX and their index at the
+    design wavelength (from the material tables; '' when a table cannot be read)."""
+    from tarang.media.materials import table_index
+
+    def lab(k):
+        n = table_index(k, wl_um)
+        return f"{_short(k)}  n ≈ {n:.2f}" if n else _short(k)
     x = np.linspace(30, 290, 60)
     body = [_poly([(xi, 70 + 18 * math.exp(-(xi - 30) / 90)) for xi in x], fill="none", stroke=CORE, sw=3,
                   closed=False),
             _poly([(xi, 130 + 8 * math.exp(-(xi - 30) / 90)) for xi in x], fill="none", stroke="#4c8bc9", sw=3,
                   closed=False),
-            _label(250, 64, "Si₃N₄  n ≈ 2.0", 10.5, color=INK), _label(250, 124, "SiO₂  n ≈ 1.44", 10.5, color=INK),
+            _label(250, 64, lab(core), 10.5, color=INK), _label(250, 124, lab(box_material), 10.5, color=INK),
             _label(160, 172, "refractive index against wavelength, fitted for the solvers")]
     return _svg("".join(body), "Materials")
 

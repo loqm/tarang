@@ -59,7 +59,7 @@ def main():
     safe_console()
     ap = argparse.ArgumentParser(description=__doc__,
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--heights", default="0.60:0.90:0.05", help="SiN thickness list, um")
+    ap.add_argument("--heights", default="0.60:0.90:0.05", help="core thickness list, um")
     ap.add_argument("--widths", default="0.60:1.60:0.10", help="waveguide width list, um")
     ap.add_argument("--wl", type=float, default=1.55, help="centre wavelength, um")
     ap.add_argument("--steps", type=int, default=50,
