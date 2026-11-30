@@ -105,6 +105,9 @@ fiber_angle_deg = 12.0
 fiber_tilt = "towards"
 # Fibre mode-field diameter [um]
 mfd_um = 5.0
+# Fibre the MFD comes from (780HP: 5.0 +/- 0.5 um at 850 nm, the datasheet's only wavelength;
+# somewhat smaller at 780 nm: give a measured value if that matters)
+fiber = "780HP"
 # Number of grating periods
 n_teeth = 30
 # Grating width (transverse) [um]

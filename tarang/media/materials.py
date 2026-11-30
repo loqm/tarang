@@ -7,10 +7,16 @@ A value that is not recorded is ``None``: TARANG then uses your value from the d
 settings, and asks for one where the design needs it, instead of falling back silently
 to another material's number.
 
+Each n2 also records the mode-area convention its source extracted it with
+(``n2_convention``) and, where the source measured the nonlinear coefficient gamma in a
+waveguide it states, that waveguide (``n2_calibration``): an n2 obtained as
+gamma_measured x A_eff / k0 is only consistent with the same A_eff definition
+(tarang.design.lle, gamma models).
+
 A material given as your own CSV file has no entry here; its properties come from your
 settings only.
 
-Exposes: info(), known(), two_photon_edge_um(), table_index(), H_EV_UM.
+Exposes: info(), known(), two_photon_edge_um(), table_index(), H_EV_UM, N2_CONVENTIONS.
 """
 from __future__ import annotations
 
@@ -26,7 +32,11 @@ REGISTRY_FILE = Path(__file__).with_name("materials.json")
 H_EV_UM = 1.239842
 
 _FIELDS = ("name", "n2_m2_w", "n2_source", "dn_dT_per_K", "dn_dT_source", "band_gap_ev",
-           "band_gap_source", "transparent_um", "transparent_source", "family")
+           "band_gap_source", "transparent_um", "transparent_source", "family",
+           "n2_convention", "n2_convention_basis", "n2_calibration")
+
+#: mode-area conventions an n2 can have been extracted with (materials.json n2_convention)
+N2_CONVENTIONS = ("transverse", "all-field", "vectorial", "bulk")
 
 
 @dataclass(frozen=True)
@@ -42,6 +52,9 @@ class MaterialInfo:
     transparent_um: Optional[tuple]
     transparent_source: str
     family: str
+    n2_convention: str = ""
+    n2_convention_basis: str = ""
+    n2_calibration: Optional[dict] = None
 
 
 @lru_cache(maxsize=1)
@@ -52,6 +65,10 @@ def _registry() -> dict:
         missing = [f for f in _FIELDS if f not in entry]
         if missing:
             raise ValueError(f"{REGISTRY_FILE.name}: entry {key!r} lacks {missing}")
+        conv = entry["n2_convention"]
+        if conv and conv not in N2_CONVENTIONS:
+            raise ValueError(f"{REGISTRY_FILE.name}: entry {key!r}: n2_convention {conv!r} is "
+                             f"not one of {', '.join(N2_CONVENTIONS)}")
     return data
 
 
@@ -74,7 +91,10 @@ def info(key) -> Optional[MaterialInfo]:
                         dn_dT_per_K=e["dn_dT_per_K"], dn_dT_source=e["dn_dT_source"],
                         band_gap_ev=e["band_gap_ev"], band_gap_source=e["band_gap_source"],
                         transparent_um=tuple(tr) if tr else None,
-                        transparent_source=e["transparent_source"], family=e["family"])
+                        transparent_source=e["transparent_source"], family=e["family"],
+                        n2_convention=e["n2_convention"],
+                        n2_convention_basis=e["n2_convention_basis"],
+                        n2_calibration=e["n2_calibration"])
 
 
 def two_photon_edge_um(band_gap_ev: float) -> float:

@@ -77,11 +77,40 @@ def _aeff(data, m: int, fi: int):
     return round(float(np.sum(E2 * dA) ** 2 / np.sum(E2 ** 2 * dA)), 5)
 
 
+CHUNK = 6     # wavelengths per mode solve: the solver holds every wavelength's fields at once
+CORE_SHARE = 0.5   # a candidate keeps at least this fraction of the best core share (see _pick)
+
+
+def _core_share(data, m: int, fi: int, H: float, W: float):
+    """Fraction of mode m's |E|² inside the core's rectangle (|y| <= W/2, 0 <= z <= H), at
+    frequency index fi; None when the fields are not on a 2D plane."""
+    E2 = np.squeeze(sum(np.abs(getattr(data, c).isel(mode_index=m, f=fi).values) ** 2
+                        for c in ("Ex", "Ey", "Ez")))
+    if E2.ndim != 2:
+        return None
+    y, z = data.Ey.coords["y"].values, data.Ey.coords["z"].values
+    dA = np.outer(np.gradient(y), np.gradient(z)).reshape(E2.shape)
+    Y, Z = np.meshgrid(y, z, indexing="ij")
+    inside = (np.abs(Y) <= W / 2) & (Z >= 0) & (Z <= H)
+    tot = float(np.sum(E2 * dA))
+    return float(np.sum(E2 * dA * inside)) / tot if tot > 0 else None
+
+
 def solve_profile(H, W, wl_min, wl_max, nwl, steps, bend_radius, num_modes=10, mat=None,
-                  pump=None, mode="TE00"):
+                  pump=None, mode="TE00", chunk=CHUNK):
     """n_eff(λ) of the fundamental mode of polarisation ``mode`` (TE00: the highest-index
     mostly-TE mode at each wavelength; TM00: the highest-index mostly-TM one), with its
-    effective area."""
+    effective area.
+
+    Which mode is the fundamental: among the modes of the right polarisation, those that
+    keep at least ``CORE_SHARE`` of the largest core share, then the highest n_eff. A mode of
+    a slab across the chip (a rib or pedestal) or of the cladding can have a higher n_eff
+    than the ring's own mode in a bent solve (its index is referred to the radius R, so
+    light at a larger radius looks faster-turning), but it carries little power in the core.
+
+    The wavelengths are solved ``chunk`` at a time and only n_eff, the TE fraction and the
+    area are kept, so the peak memory is set by the mesh and not by ``nwl`` (each wavelength
+    is its own eigenproblem: the result does not depend on the chunk)."""
     te = mode.upper().startswith("TE")
     P = "TE0" if te else "TM0"
     mat = dict(mat or {})
@@ -105,19 +134,33 @@ def solve_profile(H, W, wl_min, wl_max, nwl, steps, bend_radius, num_modes=10, m
                            margin_y=(3.0 if bend_radius else 2.0), band=(wl_min, wl_max),
                            snap_offset=offset, **mat)
         plane = td.Box(center=(0, 0, sim.center[2]), size=(0, sim.size[1], sim.size[2]))
-        data = ModeSolver(simulation=sim, plane=plane, freqs=td.C_0 / wls,
-                          mode_spec=td.ModeSpec(**kw)).solve()
-        neff, tefrac, aeff = [], [], []
-        for fi in range(nwl):
-            best, bt, bm = None, None, None
+        neff, tefrac, aeff, share = [], [], [], []
+        step = max(1, int(chunk or nwl))
+        for a in range(0, nwl, step):
+            data = ModeSolver(simulation=sim, plane=plane, freqs=td.C_0 / wls[a:a + step],
+                              mode_spec=td.ModeSpec(**kw)).solve()
+            _pick(data, len(wls[a:a + step]), neff, tefrac, aeff, share)
+            del data
+        return neff, tefrac, aeff, share
+
+    def _pick(data, nf, neff, tefrac, aeff, share):
+        for fi in range(nf):
+            cand = []
             for m in range(num_modes):
                 tf = sc._te_frac(data, m, fi)
-                n = float(np.real(data.n_eff.isel(f=fi, mode_index=m)))
-                if (tf > 0.5) == te and (best is None or n > best):
-                    best, bt, bm = n, tf, m
-            neff.append(best); tefrac.append(bt)
-            aeff.append(_aeff(data, bm, fi) if bm is not None else None)
-        return neff, tefrac, aeff
+                if (tf > 0.5) == te:
+                    cand.append((float(np.real(data.n_eff.isel(f=fi, mode_index=m))), tf, m,
+                                 _core_share(data, m, fi, H, W)))
+            known = [c[3] for c in cand if c[3] is not None]
+            if known:
+                top = max(known)
+                cand = [c for c in cand if c[3] is None or c[3] >= CORE_SHARE * top]
+            best = max(cand, key=lambda c: c[0]) if cand else None
+            if best is None:
+                neff.append(None); tefrac.append(None); aeff.append(None); share.append(None)
+                continue
+            neff.append(best[0]); tefrac.append(best[1]); share.append(best[3])
+            aeff.append(_aeff(data, best[2], fi))
 
     # two-sided snapping: the mean of the lines just inside and just outside the core's
     # faces, wavelength by wavelength (see snapping.snap_offsets)
@@ -126,7 +169,8 @@ def solve_profile(H, W, wl_min, wl_max, nwl, steps, bend_radius, num_modes=10, m
     def avg(vals):
         vals = [v for v in vals if v is not None]
         return float(np.mean(vals)) if vals else None
-    neff, tefrac, aeff = ([avg([r[k][i] for r in runs]) for i in range(nwl)] for k in range(3))
+    neff, tefrac, aeff, share = ([avg([r[k][i] for r in runs]) for i in range(nwl)]
+                                 for k in range(4))
     if aeff and all(a is not None for a in aeff):
         aeff = [round(a, 5) for a in aeff]
     ncut = [max(sc.n_of(sub_m, w), sc.n_of(top_m, w) if top_m is not None else 1.0)
@@ -138,7 +182,9 @@ def solve_profile(H, W, wl_min, wl_max, nwl, steps, bend_radius, num_modes=10, m
                 pump_mode="TE00" if te else "TM00",
                 snap=snap, snap_sides=(sides if snap else 1), wl=list(map(float, wls)),
                 n_cut=ncut, **{f"neff_{P}": neff, f"te_frac_{P}": tefrac,
-                               f"aeff_{P}_um2": aeff})
+                               f"aeff_{P}_um2": aeff,
+                               f"core_share_{P}": [None if c is None else round(c, 4)
+                                                   for c in share]})
 
 
 def dispersive_waves(mus, Dint, lam_mu, mu_min: int = 3) -> list[float]:

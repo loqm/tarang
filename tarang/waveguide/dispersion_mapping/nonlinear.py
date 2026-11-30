@@ -17,7 +17,14 @@ mode with material i. ``overlaps`` returns G_i per material key, so a design can
 its own n2 values (your [assumptions] value for the core, the registry's for the rest)
 without solving again.
 
-Exposes: overlaps(), gamma_from(), scalar_gamma().
+It also returns the mode's effective area A_eff = (Int I dA)^2 / Int I^2 dA for three
+intensity densities I, because published n2 values were extracted with different ones
+(materials.json ``n2_convention``): 'all_field' |E|^2, 'transverse' |E_t|^2 (Agrawal's
+definition, the usual one) and 'poynting' S_z. A waveguide-extracted n2 is gamma_measured
+times the source's A_eff over k0, so it gives back the measured gamma only with that same
+area; the vectorial overlap with such an n2 counts the high-index enhancement twice.
+
+Exposes: overlaps(), area(), gamma_from(), scalar_gamma().
 """
 from __future__ import annotations
 
@@ -118,12 +125,24 @@ def overlaps(height, width, *, wl0=1.55, steps=50, box=4.0, core="si3n4", substr
         G = {}
         for i, r in enumerate(roles):
             G[r] = float(k0 * (EPS0 / MU0) * np.sum(dens[which == i]) / (3 * P ** 2))
-        aeff = float(np.sum(e2 * dA) ** 2 / np.sum(e2 ** 2 * dA)) * 1e12        # um^2
-        sides.append(dict(G=G, aeff=aeff, n_eff=float(np.real(data.n_eff.isel(f=0, mode_index=m)))))
+        areas = dict(all_field=area(e2, dA),
+                     transverse=area(np.abs(Ec[1]) ** 2 + np.abs(Ec[2]) ** 2, dA),
+                     poynting=area(Sx, dA))
+        sides.append(dict(G=G, areas=areas,
+                          n_eff=float(np.real(data.n_eff.isel(f=0, mode_index=m)))))
     out_G = {r: float(np.mean([s["G"][r] for s in sides])) for r in sides[0]["G"]}
+    out_A = {k: float(np.mean([s["areas"][k] for s in sides])) for k in sides[0]["areas"]}
     return dict(mode=mode, wl0=wl0, materials=keys, G_per_m3=out_G,
-                aeff_um2=float(np.mean([s["aeff"] for s in sides])),
+                aeff_um2=out_A["all_field"], areas_um2=out_A,
                 n_eff=float(np.mean([s["n_eff"] for s in sides])), sides=len(sides))
+
+
+def area(intensity: np.ndarray, dA: np.ndarray) -> float:
+    """Effective area (Int I dA)^2 / Int I^2 dA in um^2 of an intensity-like density I on cells
+    of area dA (m^2): I = |E|^2 (all field components), |E_t|^2 (transverse components only,
+    the definition of Agrawal's Nonlinear Fiber Optics) or the power flux S_z."""
+    i = np.asarray(intensity, float)
+    return float(np.sum(i * dA) ** 2 / np.sum(i ** 2 * dA)) * 1e12
 
 
 def gamma_from(G: dict, n2: dict) -> tuple[float, dict]:

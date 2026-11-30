@@ -20,7 +20,14 @@ BOX recess with undercut (``recess_um``, ``undercut_um``, ``pedestal``)
     This is the oxide window of the Applied Nanotools air-clad process. depth and
     undercut are independent: an isotropic etch gives undercut = depth.
 
-The two cannot be combined in one cross-section (v0.2.0).
+Damascene trench (``trench``)
+    The core sits in a trench etched into the BOX and is polished flush with it (the
+    photonic Damascene process, Pfeiffer et al., Optica 3, 20 (2016)): the BOX material is
+    beside the core up to its top face (z = 0 .. height), and the top cladding (air when
+    there is none) lies above both. ``box`` is then the oxide under the trench floor.
+
+None of these can be combined in one cross-section (slab and recess: v0.2.0; trench:
+v0.3.0).
 
 Guided modes: with a slab across the chip, a mode counts as guided only above the slab's
 own fundamental TE index (plus ``SLAB_TOL``: ``Profile.lateral_cutoff``); below it, it
@@ -57,6 +64,7 @@ class Profile:
     recess_um: float = 0.0
     undercut_um: float = 0.0
     pedestal: str = ""
+    trench: bool = False
 
     # ---- what it is ---------------------------------------------------------------------- #
     @property
@@ -85,6 +93,8 @@ class Profile:
                              f"{width_bottom:g} um wide core")
         if self.pedestal and not d:
             raise ValueError("a pedestal material needs a recess (recess_um > 0)")
+        if self.trench and (s or d or u):
+            raise ValueError("a Damascene trench cannot be combined with a slab or a BOX recess")
 
     def label(self) -> str:
         """Short text for tables and figure titles; '' for a plain strip."""
@@ -96,6 +106,8 @@ class Profile:
             parts.append(f"BOX recess {self.recess_um * 1e3:g} nm, undercut "
                          f"{self.undercut_um * 1e3:g} nm"
                          + (f", {self.pedestal} pedestal" if self.pedestal else ""))
+        if self.trench:
+            parts.append("Damascene (core in a BOX trench, flush top)")
         return "; ".join(parts)
 
     def slab_index(self, n_core: float, n_below: float, n_above: float,
@@ -192,6 +204,13 @@ def apply(sim, profile: Optional[Profile], *, width_bottom: float, height: float
     ys = tuple(float(v) for v in y0) if isinstance(y0, (tuple, list)) else (y0,)
     profile.check(width_bottom, height, box)
     structs = list(sim.structures)
+    if profile.trench:
+        # the BOX material beside the core up to its top: under the core (inserted before
+        # it), over the BOX and any top cladding (after them)
+        first = _first_core_index(structs, height)
+        structs.insert(first, td.Structure(
+            geometry=td.Box(center=(0, 0, height / 2), size=(td.inf, td.inf, height)),
+            medium=box_medium, name="damascene_trench_fill"))
     gs = sim.grid_spec
     points = list(gs.snapping_points or [])
     overrides = list(gs.override_structures or [])
@@ -232,6 +251,18 @@ def apply(sim, profile: Optional[Profile], *, width_bottom: float, height: float
         grid["override_structures"] = overrides
     return sim.updated_copy(structures=structs,
                             grid_spec=gs.updated_copy(**grid) if grid else gs)
+
+
+def _first_core_index(structs, height: float) -> int:
+    """Index of the first structure that is a core: the film from z = 0 to height with a
+    finite lateral width (a Box, or the PolySlab of a sloped-wall core)."""
+    import numpy as np
+    for i, st in enumerate(structs):
+        (x0, y0, z0), (x1, y1, z1) = st.geometry.bounds
+        if abs(z0) < 1e-9 and abs(z1 - height) < 1e-9 and (
+                np.isfinite(y1 - y0) or np.isfinite(x1 - x0)):
+            return i
+    raise RuntimeError("profile: no core structure (z 0..height) found to put the trench under")
 
 
 def _reach_down(o, depth: float):
@@ -300,6 +331,16 @@ def apply_3d(sim, profile, *, height: float, width_bottom: float, features, hole
         return td.Box(center=c, size=sz)
 
     new, z_lines = [], []
+    if profile.trench:
+        # the BOX material beside every core feature up to its top: under the features
+        # (inserted before the first), and in the holes cut out of them (the inside of a
+        # ring), which otherwise hold the cladding
+        first = min(i for i, st in enumerate(sim.structures) if st.name in features)
+        structs = [st.updated_copy(medium=box_medium) if st.name in holes else st
+                   for st in sim.structures]
+        structs.insert(first, td.Structure(geometry=lateral_box(0.0, height), medium=box_medium,
+                                           name="Damascene trench fill"))
+        sim = sim.updated_copy(structures=structs)
     s = float(profile.slab_um)
     d, u = float(profile.recess_um), float(profile.undercut_um)
     if s and profile.slab_width_um is None:
@@ -443,12 +484,14 @@ def add_args(ap) -> None:
                     help="undercut of the BOX under each core edge, um")
     ap.add_argument("--pedestal", default="",
                     help="pedestal material key (default: the BOX material)")
+    ap.add_argument("--trench", action="store_true",
+                    help="Damascene: the core in a BOX trench, its top flush with the BOX")
 
 
 def from_args(a) -> Profile:
     return Profile(slab_um=float(a.slab), slab_width_um=a.slab_width,
                    recess_um=float(a.recess), undercut_um=float(a.undercut),
-                   pedestal=str(a.pedestal or ""))
+                   pedestal=str(a.pedestal or ""), trench=bool(getattr(a, "trench", False)))
 
 
 def as_args(p: Profile) -> list:
@@ -466,6 +509,8 @@ def as_args(p: Profile) -> list:
         out += ["--undercut", p.undercut_um]
     if p.pedestal:
         out += ["--pedestal", p.pedestal]
+    if p.trench:
+        out += ["--trench"]
     return out
 
 

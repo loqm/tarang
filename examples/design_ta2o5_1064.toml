@@ -111,6 +111,8 @@ fiber_tilt = "towards"
 # Fibre mode-field diameter [um]
 # (Corning HI 1060 single-mode fibre: 6.2 +/- 0.3 um at 1060 nm, datasheet)
 mfd_um = 6.2
+# Fibre the MFD comes from (tarang/design/fibres.py; empty: the MFD is your value)
+fiber = "HI 1060"
 # Number of grating periods
 n_teeth = 30
 # Grating width (transverse) [um]

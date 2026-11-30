@@ -259,6 +259,20 @@ def start_step(run: Path, cfg) -> None:
         with a:
             _img(il.lensed_fibre(float(cfg.edge.fiber_mfd_um)), 300)
         with b:
+            from tarang.design import fibres
+            opts = [fibres.OWN, *fibres.names_for(float(cfg.run.wavelength_um))]
+            cur = str(getattr(cfg.edge, "fiber", "") or fibres.OWN)
+            pick = st.selectbox(
+                "Fibre at the facet", opts, index=opts.index(cur) if cur in opts else 0,
+                format_func=lambda n: "Lensed fibre (enter its spot)" if n == fibres.OWN
+                else fibres.label(n, float(cfg.run.wavelength_um)),
+                help="A cleaved fibre butt-coupled to the facet: its datasheet MFD is used. A "
+                     "lensed fibre: enter its spot size from its datasheet.")
+            values["edge.fiber"] = "" if pick == fibres.OWN else pick
+            if pick != fibres.OWN:
+                note = fibres.note(pick, float(cfg.run.wavelength_um))
+                if note:
+                    st.caption(note)
             values["edge.fiber_mfd_um"] = st.number_input(
                 "Spot size, MFD (µm)", value=float(cfg.edge.fiber_mfd_um), min_value=0.5, step=0.1,
                 help="Mode-field diameter of the lensed fibre's spot (datasheet).")
@@ -400,6 +414,10 @@ def _shape_panel(run: Path, cfg, values: dict, film: str) -> str:
                                help="What the pedestal under the core is made of: the BOX "
                                     "itself, or another layer deposited under the core.")
             given["pedestal_material"] = "" if ped == "(the BOX)" else ped
+        if shape == "damascene":
+            given["damascene"] = True
+            st.caption("The BOX material beside the core up to its top; the top cladding (or "
+                       "air) above. The BOX thickness is the oxide under the trench.")
     vals = wz.shape_values(shape, given)
     values.update(vals)
     try:
@@ -413,7 +431,7 @@ def _shape_panel(run: Path, cfg, values: dict, film: str) -> str:
     v = {k.split(".", 1)[1]: x for k, x in vals.items()}
     prof = Profile(slab_um=float(v["slab_um"]), slab_width_um=v["slab_width_um"],
                    recess_um=float(v["box_recess_um"]), undercut_um=float(v["box_undercut_um"]),
-                   pedestal=str(v["pedestal_material"]))
+                   pedestal=str(v["pedestal_material"]), trench=bool(v["damascene"]))
     with right:
         _img(il.cross_section(H, W, box, values.get("materials.cladding", cfg.materials.cladding),
                               values.get("materials.core", cfg.materials.core),

@@ -22,8 +22,9 @@ TARANG designs integrated photonic devices on the [Tidy3D](https://docs.flexcomp
 mode solver and FDTD engine: from measured refractive-index data to waveguide, ring-resonator and
 coupler parameters, with material fitting, sweeps, result caching, cost limits and Bayesian
 optimisation built in. It was built for silicon-nitride microresonators for Kerr frequency
-combs, and designs on any core in its material registry (Si₃N₄, Ta₂O₅, GaP, AlGaAs, Si) or
-your own index table, with strip, rib, slab-pedestal and undercut-pedestal cross-sections.
+combs, and designs on any core in its material registry (Si₃N₄, Ta₂O₅, GaP, AlGaAs, InGaP,
+TiO₂, As₂S₃, Si and more) or your own index table, with strip, rib, slab-pedestal,
+undercut-pedestal and Damascene cross-sections.
 A browser GUI takes you through a design step by step, explains every box and figure, and
 lists every paper TARANG takes a number from. Record the TARANG version (or commit) and the
 `tidy3d` version with every result you publish (`python -m tarang.info` prints both).
@@ -100,8 +101,8 @@ Settle a geometry in the blue stages before running orange ones.
 | Waveguide | *n*<sub>eff</sub>, TE/TM labels, *D* [ps/(nm·km)], Γ, *A*<sub>eff</sub> | `tarang.waveguide.RidgeWaveguide` |
 | Waveguide sweeps | Width × height maps of modes, dispersion, confinement | `tarang.waveguide.modes_in_geometry`, `dispersion_in_geometry`, `confinement_in_geometry` |
 | Dispersion mapping | Converged *D* maps, *D*(λ), *D*<sub>int</sub>, finalist reports (command line); two-sided grid snapping makes *D* reproducible to better than 1 ps/(nm·km) on any computer | `tarang.waveguide.dispersion_mapping` ([README](tarang/waveguide/dispersion_mapping/README.md)) |
-| Nonlinear coefficient | Full-vectorial γ (Afshar and Monro 2009) with each material's n₂ where the field is, for the LLE inputs and the threshold; the core-only γ beside it | `[assumptions] gamma_model` ([USER_GUIDE](docs/USER_GUIDE.md)) |
-| Cross-section profile | Optional partial-etch slab (rib, or a pedestal of core material) and BOX recess with undercut and its own pedestal material, in every mode solve and every 3D cloud run (ring-bus gap, taper, edge facet, focusing grating); the stack drawn from the solver's own simulation before any solve | `[stack]` in `design.toml`; `--slab`, `--recess`, `--undercut`, `--pedestal` ([USER_GUIDE](docs/USER_GUIDE.md#cross-section)) |
+| Nonlinear coefficient | γ in the area convention its n₂ was measured with (so the n₂ gives back the measured γ), with the full-vectorial γ (Afshar and Monro 2009) and the core-only form beside it and their spread as the uncertainty, for the LLE inputs and the threshold | `[assumptions] gamma_model` ([USER_GUIDE](docs/USER_GUIDE.md)) |
+| Cross-section profile | Optional partial-etch slab (rib, or a pedestal of core material), BOX recess with undercut and its own pedestal material, and a Damascene trench (core polished flush in the BOX), in every mode solve and every 3D cloud run (ring-bus gap, taper, edge facet, focusing grating); the stack drawn from the solver's own simulation before any solve | `[stack]` in `design.toml`; `--slab`, `--recess`, `--undercut`, `--pedestal`, `--trench` ([USER_GUIDE](docs/USER_GUIDE.md#cross-section)) |
 | Rings | Full, half and partial rings; FSR, group index, mode fluxes | `tarang.ring_resonator.RingResonator`, `HalfRingResonator`, `PartialRingResonator` |
 | Ring radius | Bend loss over arc angles, *Q*<sub>int</sub>, FSR | `tarang.ring_resonator.ring_radius_sweep.radius_sweep` |
 | Ring–bus gap | Coupling against gap, critical-coupling gap | `tarang.ring_resonator.ring_gap_sweep.ring_gap_sweep`, `radius_gap_sweep` |
@@ -482,6 +483,12 @@ is right.
 | `ta2o5` | Ion-beam-sputtered tantala, Ta₂O₅ (Black 2021, Sellmeier fit) | 0.50 – 5.00 |
 | `gap` | Gallium phosphide, 295 K (Wei 2018, Sellmeier) | 0.70 – 12.50 |
 | `al0.2ga0.8as` | Al₀.₂Ga₀.₈As, 296 K (Gehrsitz 2000 model) | 0.80 – 3.00 |
+| `si3n4_pecvd` | Si₃N₄ by PECVD, one recipe (Beliaev 2022) | 0.30 – 1.69 |
+| `tio2_ald` | Amorphous TiO₂, ALD (Siefke 2016) | 0.30 – 5.99 |
+| `al2o3_ald` | Amorphous Al₂O₃, PEALD (Rodriguez de Marcos) | 0.30 – 5.98 |
+| `hfo2` | Amorphous HfO₂, e-beam (Franta 2015) | 0.30 – 5.99 |
+| `as2s3` | As₂S₃ glass, 25 °C (Rodney 1958) | 0.57 – 6.00 |
+| `ingap` | Ga₀.₅₁In₀.₄₉P on GaAs, MOVPE (Ferrini) | 0.70 – 6.00 |
 | `air` | n = 1 | any |
 
 Choose a dataset whose range covers your whole simulation band; outside it the fit is an
@@ -490,8 +497,9 @@ film) can be used directly by path: `get_medium("data/my_film.csv", wl_range=(1.
 with columns `wl` (µm), `n` and optionally `k`. References, recommendations per wavelength and how to add a
 material: [SOURCES.md](tarang/media/data/SOURCES.md).
 
-Besides the index, each key has its Kerr index *n*₂, thermo-optic coefficient, band gap and
-transparency window where published, each with its source, in
+Besides the index, each key has its Kerr index *n*₂ (with the mode-area convention it was
+measured with), thermo-optic coefficient, band gap and transparency window where published,
+each with its source, in
 [`tarang/media/materials.json`](tarang/media/materials.json). A design takes *n*₂ and d*n*/d*T*
 from there unless you set them (`[assumptions]`); for your own CSV, or a value not recorded,
 it asks for yours. The materials stage checks the band against the transparency window and

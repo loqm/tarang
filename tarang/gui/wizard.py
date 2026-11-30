@@ -81,6 +81,7 @@ SHAPES = {
     "pedestal": ("Strip on a slab of core material (finite width)", ("slab_um", "slab_width_um")),
     "recess": ("Strip on a BOX pedestal (BOX etched beside the core, optional undercut)",
                ("box_recess_um", "box_undercut_um", "pedestal_material")),
+    "damascene": ("Damascene (core in a trench of the BOX, polished flush)", ("damascene",)),
 }
 
 
@@ -121,6 +122,8 @@ def shape_of(cfg) -> str:
     """Which of SHAPES the design's [stack] settings are."""
     from tarang.design.config import profile_of
     p = profile_of(cfg)
+    if p.trench:
+        return "damascene"
     if p.recess_um or p.undercut_um or p.pedestal:
         return "recess"
     if p.slab_um:
@@ -132,7 +135,7 @@ def shape_values(shape: str, given: dict) -> dict:
     """The [stack] settings of a shape: the ones it uses from ``given`` ({key: value}), the
     others back to a plain strip's values, so switching shape leaves nothing behind."""
     plain = dict(slab_um=0.0, slab_width_um=None, box_recess_um=0.0, box_undercut_um=0.0,
-                 pedestal_material="")
+                 pedestal_material="", damascene=False)
     used = SHAPES[shape][1]
     return {f"stack.{k}": (given.get(k, plain[k]) if k in used else plain[k]) for k in plain}
 
@@ -146,7 +149,8 @@ def shape_problem(values: dict, H: float, W: float, box: float) -> str:
                 slab_width_um=None if v.get("slab_width_um") in (None, "") else float(v["slab_width_um"]),
                 recess_um=float(v.get("box_recess_um") or 0.0),
                 undercut_um=float(v.get("box_undercut_um") or 0.0),
-                pedestal=str(v.get("pedestal_material") or ""))
+                pedestal=str(v.get("pedestal_material") or ""),
+                trench=bool(v.get("damascene", False)))
     try:
         p.check(W, H, box)
     except ValueError as err:
@@ -195,7 +199,8 @@ STEPS: list[Step] = [
          "2D FDTD of the grating for your fibre angle (cloud, priced first): period, fill factor "
          "and fibre position for the highest efficiency at the design wavelength.",
          ["grating.etch", "grating.etch_depth_um", "grating.fiber_angle_deg", "grating.fiber_tilt",
-          "grating.mfd_um", "grating.n_teeth", "grating.min_feature_um", "grating.check_3d"], r"^5",
+          "grating.fiber", "grating.mfd_um", "grating.n_teeth", "grating.min_feature_um",
+          "grating.check_3d"], r"^5",
          lambda c: il.grating_uniform()),
     Step("checks", "Checks", ("checks",),
          "Fabrication tolerances, mode families of the ring, coupling across the band, the "
@@ -222,7 +227,8 @@ STEPS: list[Step] = [
     Step("edge", "Edge coupler", ("edge",),
          "Facet width for your lensed fibre (free), taper shape and length (free 2D model; priced "
          "EME), and one small 3D FDTD of the facet (priced): coupling, alignment and reflection.",
-         ["edge.fiber_mfd_um", "edge.mfd_tolerance_um", "edge.facet_width_um", "edge.profiles",
+         ["edge.fiber", "edge.fiber_mfd_um", "edge.mfd_tolerance_um", "edge.facet_width_um",
+          "edge.profiles",
           "edge.profile", "edge.taper_length_um", "edge.max_loss_db", "edge.run_eme", "edge.check_3d",
           "edge.offset_um"], r"^12", lambda c: il.edge_coupler()),
     Step("layout", "Layout (GDS)", ("layout",),
@@ -248,6 +254,7 @@ FIELD_WHEN = {
     "apodise.run": lambda c: _coupling(c) == "grating",
     "focus.run": lambda c: _coupling(c) == "grating",
     "edge.fiber_mfd_um": lambda c: _coupling(c) == "edge",
+    "edge.fiber": lambda c: _coupling(c) == "edge",
     "layout.coupler": lambda c: _coupling(c) == "grating",
     "layout.bus_length_um": lambda c: _coupling(c) == "grating",
     "layout.gap_offsets_um": lambda c: _goal(c) == "comb_ring",
@@ -292,6 +299,8 @@ LABELS = {
     "grating.etch": "Etch", "grating.etch_depth_um": "Etch depth (µm, partial etch)",
     "grating.fiber_angle_deg": "Fibre angle from vertical (deg)", "grating.fiber_tilt": "Beam travels … the waveguide",
     "grating.mfd_um": "Fibre MFD (µm)", "grating.n_teeth": "Number of teeth",
+    "grating.fiber": "Fibre (sets the MFD from its datasheet)",
+    "edge.fiber": "Cleaved fibre at the facet (sets the spot; empty: lensed fibre)",
     "grating.min_feature_um": "Smallest feature (µm)", "grating.check_3d": "Also simulate in 3D",
     "checks.band": "Coupling across the band", "checks.grating_extras": "Grating tolerances and reflection",
     "checks.angle_tolerance_deg": "Fibre angle tolerance ± (deg)", "checks.litho_bias_um": "Lithography bias ± (µm)",
@@ -326,6 +335,8 @@ def _choices() -> dict:
     from tarang.design.assumptions import LOSS_PRESETS
     from tarang.design.layout import COUPLER_SETTINGS
     from tarang.design.stages import COUPLINGS, GOALS
+    from tarang.design import fibres
+    from tarang.design.config import GAMMA_MODELS
     from tarang.design.taper import PROFILES
     return {"run.goal": list(GOALS), "run.coupling": list(COUPLINGS),
             "grating.etch": ["full", "partial"], "grating.fiber_tilt": ["towards", "away"],
@@ -333,7 +344,9 @@ def _choices() -> dict:
             "layout.coupler": list(COUPLER_SETTINGS), "layout.tone": ["structure", "trench"],
             "gap.reference": ["ring_port", "bus_only", "source"],
             "ring.loss_preset": list(LOSS_PRESETS), "edge.profile": ["(recommended)", *PROFILES],
-            "cross_section.pump_mode": ["TE00", "TM00"]}
+            "cross_section.pump_mode": ["TE00", "TM00"],
+            "grating.fiber": [fibres.OWN, *fibres.FIBRES], "edge.fiber": [fibres.OWN, *fibres.FIBRES],
+            "assumptions.gamma_model": list(GAMMA_MODELS)}
 
 
 CHOICE_LABELS = {
@@ -405,6 +418,9 @@ def parse_value(info: dict, raw):
     from tarang.design.ui import parse_list
     kind = info["kind"]
     if kind == "choice":
+        from tarang.design.fibres import OWN
+        if raw == OWN:
+            return ""
         return None if raw == "(recommended)" else raw
     if kind == "bool":
         return bool(raw)
@@ -512,12 +528,35 @@ def problems(cfg) -> dict:
     return implausible(cfg)
 
 
+def apply_fibre_presets(cfg, values: dict) -> None:
+    """A newly chosen fibre ([grating] fiber, [edge] fiber) sets its datasheet MFD (and, at
+    the facet, its tolerance) for the design wavelength, unless the same form also changed
+    the MFD by hand."""
+    from tarang.design import fibres
+    wl = float(values.get("run.wavelength_um", cfg.run.wavelength_um))
+    for sec, mfd_key, tol_key in (("grating", "grating.mfd_um", None),
+                                  ("edge", "edge.fiber_mfd_um", "edge.mfd_tolerance_um")):
+        name = values.get(f"{sec}.fiber")
+        if name is None or name == getattr(getattr(cfg, sec), "fiber", ""):
+            continue
+        if not name or name == fibres.OWN:
+            continue
+        cur = getattr(getattr(cfg, sec), mfd_key.split(".")[1])
+        if mfd_key in values and values[mfd_key] != cur:
+            continue                                  # typed in the same form: theirs wins
+        m = fibres.mfd_for(name, wl)
+        values[mfd_key] = m["mfd_um"]
+        if tol_key:
+            values[tol_key] = m["tolerance_um"]
+
+
 def save_fields(run: Path, values: dict) -> str:
     """Set {"section.key": value} in design.toml (checked by reading the file back); returns
     "" or why it was refused (then nothing is changed)."""
     from tarang.design.config import DesignConfig
     run = Path(run)
     cfg = data.load_config(run)
+    apply_fibre_presets(cfg, values)
     if "ring.loss_preset" in values and values["ring.loss_preset"] != cfg.ring.loss_preset:
         # a new preset: its losses replace the old preset's (unless typed in the same form)
         for k in ("ring.scattering_loss_db_cm", "ring.absorption_loss_db_cm"):

@@ -1,5 +1,5 @@
 {
- "_about": "Material properties beyond n and k, one entry per key of media.json (and 'air'). Every value carries its source; null means not recorded, and TARANG then asks for your value where it needs one. Read by tarang.media.materials.",
+ "_about": "Material properties beyond n and k, one entry per key of media.json (and 'air'). Every value carries its source; null means not recorded, and TARANG then asks for your value where it needs one. Read by tarang.media.materials. n2_convention: the mode-area convention under which the n2 value was extracted from its source's measurement ('transverse': (Int |E_t|^2)^2 / Int |E_t|^4; 'all-field': the same with |E|^2; 'vectorial': the overlap of Afshar and Monro; 'bulk': a bulk-material measurement); n2_convention_basis: whether the source states it or it is assumed; n2_calibration: where the source measured gamma in a waveguide it states, that waveguide and gamma.",
  "air": {
   "name": "Air",
   "n2_m2_w": 0.0,
@@ -8,7 +8,10 @@
   "dn_dT_source": "neglected (about -1e-6 /K)",
   "band_gap_ev": null, "band_gap_source": "",
   "transparent_um": null, "transparent_source": "",
-  "family": "air"
+  "family": "air",
+  "n2_convention": "bulk",
+  "n2_convention_basis": "",
+  "n2_calibration": null
  },
  "si3n4": {
   "name": "Stoichiometric Si3N4 (LPCVD)",
@@ -18,7 +21,10 @@
   "dn_dT_source": "Arbabi and Goddard, Opt. Lett. 38, 3878 (2013), doi:10.1364/OL.38.003878: Si3N4 (2.45 ± 0.09)e-5 /K, SiOx (0.95 ± 0.10)e-5 /K",
   "band_gap_ev": null, "band_gap_source": "",
   "transparent_um": null, "transparent_source": "",
-  "family": "si3n4"
+  "family": "si3n4",
+  "n2_convention": "transverse",
+  "n2_convention_basis": "assumed: Tan et al., Appl. Phys. Lett. 96, 061101 (2010) use this n2 with gamma = n2 omega / (c A_eff) after Agrawal (transverse-field area); the area definition of Ikeda et al. 2008 was not checked",
+  "n2_calibration": null
  },
  "si3n4_hong": {
   "name": "LPCVD SiN (Hong et al. index)",
@@ -28,7 +34,10 @@
   "dn_dT_source": "Arbabi and Goddard, Opt. Lett. 38, 3878 (2013), doi:10.1364/OL.38.003878: Si3N4 (2.45 ± 0.09)e-5 /K, SiOx (0.95 ± 0.10)e-5 /K",
   "band_gap_ev": null, "band_gap_source": "",
   "transparent_um": null, "transparent_source": "",
-  "family": "si3n4"
+  "family": "si3n4",
+  "n2_convention": "transverse",
+  "n2_convention_basis": "assumed: as for si3n4 (the same n2)",
+  "n2_calibration": null
  },
  "sio2": {
   "name": "Fused silica / SiO2",
@@ -38,7 +47,10 @@
   "dn_dT_source": "Arbabi and Goddard, Opt. Lett. 38, 3878 (2013), doi:10.1364/OL.38.003878: Si3N4 (2.45 ± 0.09)e-5 /K, SiOx (0.95 ± 0.10)e-5 /K",
   "band_gap_ev": null, "band_gap_source": "",
   "transparent_um": null, "transparent_source": "",
-  "family": "sio2"
+  "family": "sio2",
+  "n2_convention": "bulk",
+  "n2_convention_basis": "stated: a bulk fused-silica value",
+  "n2_calibration": null
  },
  "sio2_nyakuchena": {
   "name": "Silica glass (Nyakuchena et al. index)",
@@ -48,7 +60,10 @@
   "dn_dT_source": "Arbabi and Goddard, Opt. Lett. 38, 3878 (2013), doi:10.1364/OL.38.003878: Si3N4 (2.45 ± 0.09)e-5 /K, SiOx (0.95 ± 0.10)e-5 /K",
   "band_gap_ev": null, "band_gap_source": "",
   "transparent_um": null, "transparent_source": "",
-  "family": "sio2"
+  "family": "sio2",
+  "n2_convention": "bulk",
+  "n2_convention_basis": "stated: a bulk fused-silica value",
+  "n2_calibration": null
  },
  "si": {
   "name": "Crystalline silicon (thin SOI film)",
@@ -57,7 +72,10 @@
   "band_gap_ev": 1.12,
   "band_gap_source": "crystalline Si, indirect gap at 300 K ('the indirect bandgap is only 1.1 eV', arXiv:1410.7713)",
   "transparent_um": null, "transparent_source": "",
-  "family": "si"
+  "family": "si",
+  "n2_convention": "",
+  "n2_convention_basis": "",
+  "n2_calibration": null
  },
  "si_franta": {
   "name": "Float-zone crystalline silicon",
@@ -66,7 +84,10 @@
   "band_gap_ev": 1.12,
   "band_gap_source": "crystalline Si, indirect gap at 300 K ('the indirect bandgap is only 1.1 eV', arXiv:1410.7713)",
   "transparent_um": null, "transparent_source": "",
-  "family": "si"
+  "family": "si",
+  "n2_convention": "",
+  "n2_convention_basis": "",
+  "n2_calibration": null
  },
  "ta2o5": {
   "name": "Tantala, Ta2O5 (ion-beam sputtered)",
@@ -77,7 +98,10 @@
   "band_gap_ev": null, "band_gap_source": "",
   "transparent_um": [0.32, 8.0],
   "transparent_source": "Black, Streater, Lamee, Carlson, Yu, Papp, Opt. Lett. 46, 817 (2021), Fig. 1(a): absorption low from 320 nm to 8 um",
-  "family": "ta2o5"
+  "family": "ta2o5",
+  "n2_convention": "transverse",
+  "n2_convention_basis": "assumed: Jung et al. 2021 state neither the area definition nor the geometry of the threshold rings",
+  "n2_calibration": null
  },
  "gap": {
   "name": "Gallium phosphide, GaP (crystalline, 295 K)",
@@ -89,7 +113,10 @@
   "band_gap_source": "indirect gap; Wilson et al., Nat. Photonics 14, 57 (2020): negligible two-photon absorption above 1.1 um (direct gap 2.87 eV, Wei et al. 2018)",
   "transparent_um": [0.55, 11.0],
   "transparent_source": "Wilson et al., Nat. Photonics 14, 57 (2020): transparency from 0.55 to 11 um",
-  "family": "iii-v"
+  "family": "iii-v",
+  "n2_convention": "transverse",
+  "n2_convention_basis": "stated: Wilson et al. 2020, Supplement Eq. S4, A_eff = (Int I dA)^2 / Int I^2 dA over all space, about 0.2 um^2 from their simulation; TARANG's transverse-field area of their 300 x 500 nm waveguide is 0.192 um^2",
+  "n2_calibration": {"gamma_per_W_m": 240.0, "gamma_uncertainty_per_W_m": 60.0, "waveguide": {"core": "gap", "height_um": 0.3, "width_um": 0.5, "box": "sio2", "box_um": 2.0, "cladding": "air", "wavelength_um": 1.55, "mode": "TE00"}, "source": "Wilson et al., Nat. Photonics 14, 57 (2020): gamma = 2.4(6) x 10^2 /(W m), measured by pump-probe (Fig. 3b) in a 50 um ring on 2 um thermal oxide; the width of that ring is not stated, so the paper's 300 x 500 nm single-mode design waveguide is assumed, air top (not listed among the SiO2-cladded samples)"}
  },
  "al0.2ga0.8as": {
   "name": "Al0.2Ga0.8As (296 K)",
@@ -100,6 +127,69 @@
   "band_gap_ev": 1.707,
   "band_gap_source": "direct gap at x = 0.2, 296 K: Gehrsitz et al., J. Appl. Phys. 87, 7825 (2000), Eqs. 11 and 14",
   "transparent_um": null, "transparent_source": "",
-  "family": "iii-v"
+  "family": "iii-v",
+  "n2_convention": "transverse",
+  "n2_convention_basis": "assumed: Chang et al. 2020 give A_eff about 0.28 um^2 without its definition; the area definition of Pu et al. 2016 (source of n2) was not checked",
+  "n2_calibration": null
+ },
+ "si3n4_pecvd": {
+  "name": "Si3N4 by PECVD (one recipe; the index varies with the recipe)",
+  "n2_m2_w": null, "n2_source": "",
+  "dn_dT_per_K": null, "dn_dT_source": "",
+  "band_gap_ev": null, "band_gap_source": "",
+  "transparent_um": null, "transparent_source": "",
+  "family": "si3n4",
+  "n2_convention": "", "n2_convention_basis": "",
+  "n2_calibration": null
+ },
+ "tio2_ald": {
+  "name": "Amorphous TiO2 film, atomic layer deposition",
+  "n2_m2_w": null, "n2_source": "",
+  "dn_dT_per_K": null, "dn_dT_source": "",
+  "band_gap_ev": null, "band_gap_source": "",
+  "transparent_um": null, "transparent_source": "",
+  "family": "oxide",
+  "n2_convention": "", "n2_convention_basis": "",
+  "n2_calibration": null
+ },
+ "al2o3_ald": {
+  "name": "Amorphous Al2O3 film, plasma-enhanced atomic layer deposition",
+  "n2_m2_w": null, "n2_source": "",
+  "dn_dT_per_K": null, "dn_dT_source": "",
+  "band_gap_ev": null, "band_gap_source": "",
+  "transparent_um": null, "transparent_source": "",
+  "family": "oxide",
+  "n2_convention": "", "n2_convention_basis": "",
+  "n2_calibration": null
+ },
+ "hfo2": {
+  "name": "Amorphous HfO2 film, e-beam evaporated",
+  "n2_m2_w": null, "n2_source": "",
+  "dn_dT_per_K": null, "dn_dT_source": "",
+  "band_gap_ev": null, "band_gap_source": "",
+  "transparent_um": null, "transparent_source": "",
+  "family": "oxide",
+  "n2_convention": "", "n2_convention_basis": "",
+  "n2_calibration": null
+ },
+ "as2s3": {
+  "name": "Arsenic trisulfide glass, As2S3, 25 C",
+  "n2_m2_w": null, "n2_source": "",
+  "dn_dT_per_K": null, "dn_dT_source": "",
+  "band_gap_ev": null, "band_gap_source": "",
+  "transparent_um": null, "transparent_source": "",
+  "family": "chalcogenide",
+  "n2_convention": "", "n2_convention_basis": "",
+  "n2_calibration": null
+ },
+ "ingap": {
+  "name": "Ga0.51In0.49P lattice-matched to GaAs (MOVPE film)",
+  "n2_m2_w": null, "n2_source": "",
+  "dn_dT_per_K": null, "dn_dT_source": "",
+  "band_gap_ev": null, "band_gap_source": "",
+  "transparent_um": null, "transparent_source": "",
+  "family": "iii-v",
+  "n2_convention": "", "n2_convention_basis": "",
+  "n2_calibration": null
  }
 }

@@ -31,6 +31,12 @@ LICENSE        text eol=lf
 tarang/media/data/Black_Ta2O5_Sellmeier.csv -text
 tarang/media/data/Wei_GaP_295K.csv -text
 tarang/media/data/Gehrsitz_Al0.20Ga0.80As_296K.csv -text
+tarang/media/data/Beliaev_SiN_PECVD.csv -text
+tarang/media/data/Siefke_TiO2_ALD.csv -text
+tarang/media/data/RodriguezdeMarcos_Al2O3_PEALD.csv -text
+tarang/media/data/Franta_HfO2_film.csv -text
+tarang/media/data/Rodney_As2S3_glass.csv -text
+tarang/media/data/Ferrini_Ga0.51In0.49P.csv -text
 
 # Binary files: never convert, never diff as text
 *.png       binary

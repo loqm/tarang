@@ -105,6 +105,8 @@ fiber_angle_deg = 12.0
 fiber_tilt = "towards"
 # Fibre mode-field diameter [um]
 mfd_um = 10.4
+# Fibre the MFD comes from (tarang/design/fibres.py; empty: the MFD is your value)
+fiber = "SMF-28 Ultra"
 # Number of grating periods
 n_teeth = 30
 # Grating width (transverse) [um]

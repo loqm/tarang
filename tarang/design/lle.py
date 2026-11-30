@@ -5,10 +5,12 @@ Files:
 * ``lle_inputs.json``: every number an LLE needs, with units and definitions:
   pump frequency, FSR (D1/2pi), D2/2pi, D3/2pi, Q_i, and for the critical and the
   over-coupled gap: Q_c, Q_L, the loss rates kappa_0, kappa_ex, kappa (as /2pi, Hz), the
-  threshold; n_eff, n_g, A_eff, n2 and gamma. gamma is the full-vectorial coefficient of
-  Afshar and Monro (Opt. Express 17, 2298 (2009), Eq. 39) with the Kerr index of each
-  material where the field is ([assumptions] gamma_model = "vectorial", the default), or the
-  core-only 2 pi n2 / (lambda A_eff) ("core", as before v0.2.0); both are written. It also holds a
+  threshold; n_eff, n_g, A_eff, n2 and gamma. gamma follows [assumptions] gamma_model
+  (tarang.design.gamma): "source" (the default from v0.3.0) is 2 pi n2 / (lambda A_eff)
+  with A_eff defined as in the paper the n2 comes from; "vectorial" is Afshar and Monro (Opt.
+  Express 17, 2298 (2009), Eq. 39) with each material's n2; "core" is 2 pi n2 / (lambda
+  A_eff) with A_eff from |E|^2 (before v0.2.0). All three, the vectorial value recalibrated to
+  the n2's measurement where one is recorded, and their spread are written. It also holds a
   ``pyLLE`` block in that solver's own names (R, Qi, Qc, gamma, dispfile).
 * ``pyLLE_dispersion.csv``: azimuthal mode number, resonance frequency (Hz), one mode per
   line, no header: the dispersion-file format pyLLE reads.
@@ -56,55 +58,103 @@ def regime(qi: float, K: float, f_pump: float, n_eff: float, aeff_um2: float, R_
 
 
 def nonlinear(ctx, H: float, W: float) -> Optional[dict]:
-    """Vectorial nonlinear overlaps of the pump mode (one local mode solve per snapping side,
-    at the design's mesh, profile and materials), saved in results/nonlinear_overlaps.json
-    and reused while those inputs stay the same; gamma with this design's n2 values."""
-    from tarang.design.assumptions import n2 as _n2
+    """The pump mode's nonlinear overlaps and effective areas (one local mode solve per
+    snapping side, at the design's mesh, profile and materials), saved in
+    results/nonlinear_overlaps.json and reused while those inputs stay the same; gamma under
+    the three models (tarang.design.gamma) with this design's n2 values. When the core's n2
+    comes from the registry with a calibration waveguide, that waveguide is solved too (once)
+    for the recalibrated vectorial value."""
+    from tarang.design import gamma as gm
+    from tarang.design.assumptions import OWN_VALUE, material_value, n2_convention
     from tarang.design.config import profile_of
     from tarang.media import materials
     from tarang.waveguide.dispersion_mapping import nonlinear as nl
     cfg = ctx.cfg
     snap = bool(cfg.cross_section.snap_grid)
     prof = profile_of(cfg)
+    sides = ctx.snap_sides if snap else 1
     inputs = dict(H=H, W=W, wl=cfg.run.wavelength_um, steps=int(cfg.cross_section.decision_steps),
                   box=cfg.stack.box_height_um, core=cfg.materials.core, substrate=cfg.materials.box,
                   cladding=cfg.materials.cladding, cladding_height=cfg.stack.cladding_height_um,
-                  snap=snap, snap_sides=(ctx.snap_sides if snap else 1),
+                  snap=snap, snap_sides=sides,
                   sidewall_deg=float(getattr(cfg.cross_section, "sidewall_deg", 90.0) or 90.0),
                   profile=prof.record(), mode=str(getattr(cfg.cross_section, "pump_mode", "TE00")),
-                  band=list(ctx.band), version=1)
+                  band=list(ctx.band), version=2)
     f = ctx.out / "results" / "nonlinear_overlaps.json"
-    saved = json.loads(f.read_text(encoding="utf-8")) if f.exists() else None
-    if saved and saved.get("inputs") == inputs:
+    saved = json.loads(f.read_text(encoding="utf-8")) if f.exists() else {}
+    if saved.get("inputs") == inputs:
         ov = saved["overlaps"]
     else:
         clad = None if str(cfg.materials.cladding).lower() in {"air", "none", ""} else cfg.materials.cladding
-        ctx.ui.say("Vectorial nonlinear coefficient: one local mode solve of the pump mode"
-                   + (" per snapping side" if snap and ctx.snap_sides == 2 else "") + "...")
+        ctx.ui.say("Nonlinear coefficient: one local mode solve of the pump mode"
+                   + (" per snapping side" if snap and sides == 2 else "") + "...")
         ov = nl.overlaps(H, W, wl0=inputs["wl"], steps=inputs["steps"], box=inputs["box"],
                          core=inputs["core"], substrate=inputs["substrate"], cladding=clad,
                          cladding_height=inputs["cladding_height"], band=ctx.band, snap=snap,
-                         snap_sides=inputs["snap_sides"], sidewall_deg=inputs["sidewall_deg"],
+                         snap_sides=sides, sidewall_deg=inputs["sidewall_deg"],
                          profile=prof, mode=inputs["mode"])
-        f.parent.mkdir(parents=True, exist_ok=True)
-        f.write_text(json.dumps(dict(inputs=inputs, overlaps=ov), indent=1), encoding="utf-8")
+        saved = dict(inputs=inputs, overlaps=ov)
     n2 = {}
     notes = []
+    n2_core, n2_src = material_value(cfg, "n2")
     for role, key in ov["materials"].items():
         if role == "core":
-            n2[role] = _n2(cfg)
+            n2[role] = float(n2_core) if n2_core is not None else _required_n2(cfg)
             continue
         inf = materials.info(key)
         v = inf.n2_m2_w if inf else None
         if v is None:
             notes.append(f"n2 of {key} ({role}) not recorded: counted as 0")
         n2[role] = float(v or 0.0)
-    g, shares = nl.gamma_from(ov["G_per_m3"], n2)
-    g_core = nl.scalar_gamma(n2["core"], inputs["wl"], ov["aeff_um2"])
-    return dict(gamma_vectorial_per_W_m=g, gamma_core_only_per_W_m=g_core,
+    conv, basis = n2_convention(cfg)
+    # the recalibrated vectorial value: only for the registry's own n2 with a calibration
+    inf = materials.info(cfg.materials.core)
+    cal = inf.n2_calibration if (inf is not None and n2_src != OWN_VALUE) else None
+    cal_G = cal_n2 = None
+    if cal:
+        w = cal["waveguide"]
+        cal_inputs = dict(w, steps=inputs["steps"], snap=snap, snap_sides=sides, version=2)
+        c_saved = saved.get("calibration") or {}
+        if c_saved.get("inputs") == cal_inputs:
+            c_ov = c_saved["overlaps"]
+        else:
+            ctx.ui.say(f"Recalibrating the vectorial gamma to {cal['source'].split(':')[0]}: one "
+                       "local mode solve of that waveguide...")
+            wl_c = float(w["wavelength_um"])
+            c_ov = nl.overlaps(w["height_um"], w["width_um"], wl0=wl_c, steps=inputs["steps"],
+                               box=w["box_um"], core=w["core"], substrate=w["box"],
+                               cladding=None if w["cladding"] == "air" else w["cladding"],
+                               band=(wl_c * 0.95, wl_c * 1.05), snap=snap, snap_sides=sides,
+                               mode=w["mode"])
+            saved["calibration"] = dict(inputs=cal_inputs, overlaps=c_ov)
+        cal_G = c_ov["G_per_m3"]
+        cal_n2 = {}
+        for role, key in c_ov["materials"].items():
+            if role != "core":
+                i2 = materials.info(key)
+                cal_n2[role] = float((i2.n2_m2_w if i2 else 0.0) or 0.0)
+    f.parent.mkdir(parents=True, exist_ok=True)
+    f.write_text(json.dumps(saved, indent=1), encoding="utf-8")
+    g = gm.compute(ov, n2, inputs["wl"], conv, cal_G=cal_G, cal_n2_others=cal_n2,
+                   cal_gamma=cal["gamma_per_W_m"] if cal else None)
+    shares = {r: (n2[r] * G / g["vectorial"] if g["vectorial"] else float("nan"))
+              for r, G in ov["G_per_m3"].items()}
+    return dict(gamma_source_per_W_m=g["source"], gamma_vectorial_per_W_m=g["vectorial"],
+                gamma_core_only_per_W_m=g["core"],
+                gamma_vectorial_recalibrated_per_W_m=g["vectorial_recalibrated"],
+                n2_recalibrated_m2_per_W=g["n2_recalibrated"],
+                calibration=(cal["source"] if cal else None),
+                spread=g["spread"], spread_against=g["spread_against"],
+                n2_convention=conv, n2_convention_basis=basis,
+                aeff_source_um2=g["aeff_source_um2"], areas_um2=g["areas_um2"],
                 shares=shares, n2_by_material={ov["materials"][r]: v for r, v in n2.items()},
                 aeff_um2=ov["aeff_um2"], notes=notes, overlaps_file=str(f),
                 reference="Afshar and Monro, Opt. Express 17, 2298 (2009), Eq. 39")
+
+
+def _required_n2(cfg) -> float:
+    from tarang.design.assumptions import n2 as _n2
+    return _n2(cfg)
 
 
 def export(ctx) -> Optional[dict]:
@@ -148,11 +198,12 @@ def export(ctx) -> Optional[dict]:
     aeff = xs.get("aeff_um2")
     qi = ring["q_intrinsic"]
     g_core = 2 * math.pi * n2 / (wl * 1e-6 * aeff * 1e-12) if aeff else None
-    model = str(getattr(cfg.assumptions, "gamma_model", "vectorial") or "vectorial")
+    model = str(getattr(cfg.assumptions, "gamma_model", "source") or "source")
     vec = None
-    if model == "vectorial":
+    if model in ("source", "vectorial"):
         vec = nonlinear(ctx, H, W)
-    gamma = vec["gamma_vectorial_per_W_m"] if vec else g_core
+    gamma = (vec["gamma_source_per_W_m"] if model == "source" else
+             vec["gamma_vectorial_per_W_m"]) if vec else g_core
     regimes = {}
     if aeff:
         regimes["critical"] = regime(qi, 1.0, f_pump, xs["n_eff"], aeff, R, n2, wl,
@@ -169,6 +220,16 @@ def export(ctx) -> Optional[dict]:
         "n_eff": xs["n_eff"], "n_g": ring["n_group"], "A_eff_m2": aeff * 1e-12 if aeff else None,
         "n2_m2_per_W": n2, "gamma_per_W_m": gamma, "gamma_model": model,
         "gamma_core_only_per_W_m": g_core,
+        "gamma_models": ({"source": vec["gamma_source_per_W_m"],
+                          "vectorial": vec["gamma_vectorial_per_W_m"],
+                          "vectorial_recalibrated": vec["gamma_vectorial_recalibrated_per_W_m"],
+                          "core": vec["gamma_core_only_per_W_m"],
+                          "spread": vec["spread"], "spread_against": vec["spread_against"],
+                          "n2_convention": vec["n2_convention"],
+                          "n2_convention_basis": vec["n2_convention_basis"],
+                          "calibration": vec["calibration"],
+                          "areas_um2": vec["areas_um2"]} if vec else
+                         "not computed (gamma_model = core)"),
         "gamma_vectorial": vec or "not computed (gamma_model = core)",
         "Q_intrinsic": qi,
         "loss_dB_per_cm": ring.get("loss_db_cm"),
@@ -183,11 +244,16 @@ def export(ctx) -> Optional[dict]:
             "K": "Q_i / Q_c = kappa_ex / kappa_0 (1 = critical, > 1 over-coupled)",
             "kappa": "kappa_0 + kappa_ex = omega / Q_L (full linewidth, here as /2pi in Hz)",
             "threshold_W": "1.54 (pi/2) (Q_c / 2 Q_L) n_eff^2 V / (n2 lambda Q_L^2), V = A_eff 2 pi R; "
-                           "with the vectorial model n2 / A_eff = gamma lambda / (2 pi)",
+                           "with the source or vectorial model n2 / A_eff = gamma lambda / (2 pi)",
             "gamma (vectorial)": "k0 (eps0/mu0) Int n^2 n2(r) [2|e|^4 + |e.e|^2] dA / "
                                  "(3 |Int Re(e x h*).z dA|^2): Afshar and Monro, Opt. Express "
                                  "17, 2298 (2009), Eq. 39; n2(r) of each material",
-            "gamma (core only)": "2 pi n2_core / (lambda A_eff), A_eff = (Int|E|^2)^2 / Int|E|^4"},
+            "gamma (core only)": "2 pi n2_core / (lambda A_eff), A_eff = (Int|E|^2)^2 / Int|E|^4",
+            "gamma (source)": "2 pi n2_core / (lambda A_eff), A_eff in the convention the n2 was "
+                              "extracted with (transverse: (Int|E_t|^2)^2 / Int|E_t|^4); "
+                              "gives back the gamma measured in the n2's source",
+            "gamma spread": "|gamma_vectorial(recalibrated where a calibration exists) - "
+                            "gamma_source| / gamma_source: the model uncertainty of gamma"},
         "pyLLE": {"res": {"R": R * 1e-6, "Qi": qi, "Qc": over["Q_c"] if over else None,
                           "gamma": gamma, "dispfile": "pyLLE_dispersion.csv"},
                   "note": "pyLLE's resonator dict; its simulation dict (pump power, detuning "
@@ -198,5 +264,5 @@ def export(ctx) -> Optional[dict]:
     if disp:
         files += [str(out / "pyLLE_dispersion.csv"), str(out / "integrated_dispersion.csv")]
     return dict(files=files, gamma_per_W_m=gamma, gamma_model=model,
-                gamma_core_only_per_W_m=g_core,
+                gamma_core_only_per_W_m=g_core, gamma_models=data["gamma_models"],
                 gamma_shares=(vec or {}).get("shares"), dispersion=disp, coupling=regimes)
