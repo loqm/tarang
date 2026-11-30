@@ -231,6 +231,9 @@ def cross_section(Hc: float = 0.7, Wc: float = 1.0, box: float = 4.0, cladding: 
     if not clad_air:
         body.append(f'<rect x="20" y="{base - Hc * s - 22:.1f}" width="280" height="{Hc * s + 22:.1f}" '
                     f'fill="#cfe6d8" opacity="0.8"/>')
+    if bool(getattr(p, "trench", False)):                        # Damascene: BOX beside the core
+        body.append(f'<rect x="20" y="{base - Hc * s:.1f}" width="280" height="{Hc * s:.1f}" '
+                    f'fill="{BOX}"/>')
     if s_um:                                                     # slab of core material
         swid = 280 if sw is None else float(sw) * s
         body.append(f'<rect x="{160 - swid / 2:.1f}" y="{base - s_um * s:.1f}" width="{swid:.1f}" '
@@ -247,6 +250,8 @@ def cross_section(Hc: float = 0.7, Wc: float = 1.0, box: float = 4.0, cladding: 
     if d:
         notes.append(f"recess {d * 1e3:g} nm, undercut {u * 1e3:g} nm"
                      + (f", {_short(ped_mat)} pedestal" if ped_mat else ""))
+    if bool(getattr(p, "trench", False)):
+        notes.append("Damascene: core in a BOX trench, flush top")
     if notes:
         body.append(_label(300, 40, "; ".join(notes), 9.5, "end", INK))
     body.append(_label(36, base + 25, f"BOX ({_short(box_material)}) {box:g} µm", 10, "start", INK))

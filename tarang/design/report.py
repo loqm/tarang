@@ -190,7 +190,8 @@ def write(ctx) -> dict:
     from tarang.design.assumptions import material_value
     n2 = material_value(cfg, "n2")[0]
     lle_res = (lay or {}).get("lle") or {}
-    g_vec = lle_res.get("gamma_per_W_m") if lle_res.get("gamma_model") == "vectorial" else None
+    g_vec = (lle_res.get("gamma_per_W_m")
+             if lle_res.get("gamma_model") in ("source", "vectorial") else None)
     pth_c = threshold_mw(xs, ring, n2, 1.0, gamma=g_vec) if xs and ring and n2 else None
     K = gap.get("over_coupling") if gap and not gap.get("skipped") else None
     pth_o = threshold_mw(xs, ring, n2, K, gamma=g_vec) if K and K != 1 and pth_c else None
@@ -1093,15 +1094,27 @@ def _lle_section(ctx, lle: dict | None) -> list[str]:
          "a block in pyLLE's names), `pyLLE_dispersion.csv` (mode number, resonance frequency; "
          "pyLLE's dispersion-file format) and `integrated_dispersion.csv` (D_int(μ)).", ""]
     if lle.get("gamma_per_W_m"):
-        if lle.get("gamma_model") == "vectorial":
+        gms = lle.get("gamma_models")
+        if isinstance(gms, dict):
+            used = {"source": "in the n₂ source's area convention", "vectorial":
+                    "full-vectorial with each material's n₂ (Afshar and Monro 2009)"}.get(
+                lle.get("gamma_model"), "")
+            L.append(f"- nonlinear coefficient γ = {lle['gamma_per_W_m']:.3f} /(W·m), {used} "
+                     f"(`gamma_model = \"{lle.get('gamma_model')}\"`); n₂ convention "
+                     f"'{gms.get('n2_convention')}' ({gms.get('n2_convention_basis') or '-'})")
+            parts = [f"source convention {gms['source']:.3f}", f"vectorial {gms['vectorial']:.3f}"]
+            if gms.get("vectorial_recalibrated"):
+                parts.append(f"vectorial recalibrated to the n₂ measurement "
+                             f"{gms['vectorial_recalibrated']:.3f}")
+            parts.append(f"core-only |E|² area {gms['core']:.3f}")
+            L.append("- γ under each model, /(W·m): " + "; ".join(parts)
+                     + (f". Model spread {100 * gms['spread']:.0f} % (source convention against "
+                        f"{gms['spread_against'].replace('_', ' ')})" if gms.get("spread") is not None
+                        else ""))
             sh = lle.get("gamma_shares") or {}
-            L.append(f"- nonlinear coefficient γ = {lle['gamma_per_W_m']:.3f} /(W·m), full-vectorial "
-                     "with each material's n₂ (Afshar and Monro 2009); core-only "
-                     f"2π n₂/(λ A_eff) = {lle['gamma_core_only_per_W_m']:.3f} /(W·m)"
-                     + (" (ratio " + f"{lle['gamma_per_W_m'] / lle['gamma_core_only_per_W_m']:.3f})"
-                        if lle.get("gamma_core_only_per_W_m") else "")
-                     + (". Shares: " + ", ".join(f"{k} {100 * v:.1f} %" for k, v in sh.items()
-                                                 if v == v) if sh else ""))
+            if sh:
+                L.append("- vectorial shares: " + ", ".join(f"{k} {100 * v:.1f} %"
+                                                           for k, v in sh.items() if v == v))
         else:
             L.append(f"- nonlinear coefficient γ = 2π n₂ / (λ A_eff) = {lle['gamma_per_W_m']:.2f} /(W·m)"
                      " (core-only, `gamma_model = \"core\"`)")

@@ -386,15 +386,19 @@ def test_d2_from_beta2_and_the_fsr():
 
 
 def test_papers_table_is_complete():
+    """v0.3.0: the table covers every material; each row is complete for its kind (the
+    v0.1.1 Si3N4 rows are still there, Liu 2018 device A now a Damascene waveguide)."""
     lit = _literature()
     rows = lit.read_papers()
-    kinds = {"measured", "simulated", "window", "sign"}
-    assert len(rows) == 7 and len({r["id"] for r in rows}) == 7
+    ids = {r["id"] for r in rows}
+    assert len(ids) == len(rows) and {"liu2018_A_TE", "liu2018_A_TM", "liu2018_B_TE",
+                                      "liu2021_TE", "karpov2018_TE", "karpov2018_TM",
+                                      "moille2024_TM"} <= ids
     for r in rows:
-        assert r["kind"] in kinds and r["mode"] in ("TE00", "TM00")
-        assert r["cladding"] in ("air", "sio2", "oxide_sides_air_top")
-        assert r["source"].startswith("arXiv:") and float(r["pump_nm"]) > 0
+        assert r["kind"] in lit.KINDS and r["mode"] in ("TE00", "TM00")
+        assert r["cladding"] in ("air", "sio2")
+        assert float(r["pump_nm"]) > 0 and r["source"]
         if r["kind"] == "window":
             assert float(r["window_lo_um"]) < float(r["window_hi_um"])
-        else:
+        elif r["kind"] in ("d2", "sign"):
             assert float(r["width_um"]) > 0 and float(r["fsr_GHz"]) > 0 and r["d2_2pi_MHz"]

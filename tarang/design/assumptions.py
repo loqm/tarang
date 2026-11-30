@@ -33,6 +33,31 @@ LOSS_PRESETS: dict[str, dict] = {
 }
 
 MFD_SOURCE = "Corning SMF-28 single-mode fibre: MFD 10.4 ± 0.5 µm at 1550 nm (datasheet)"
+#: the MFD every design starts with ([grating] mfd_um): SMF-28's at 1550 nm
+DEFAULT_MFD_UM = 10.4
+OWN_VALUE = "your value (design.toml)"
+
+
+def mfd_source(cfg, which: str = "grating") -> tuple[str, str]:
+    """(source, note) of the fibre MFD of the grating ('grating') or the edge coupler ('edge'):
+    the chosen fibre's datasheet when the MFD is its value, SMF-28 for the untouched default
+    of a grating, otherwise your value."""
+    from tarang.design import fibres
+    wl = float(cfg.run.wavelength_um)
+    sec = getattr(cfg, which)
+    mfd = float(sec.mfd_um if which == "grating" else sec.fiber_mfd_um)
+    name = str(getattr(sec, "fiber", "") or "")
+    if name and name != fibres.OWN:
+        m = fibres.mfd_for(name, wl)
+        if abs(mfd - m["mfd_um"]) < 1e-9:
+            return m["source"], fibres.note(name, wl)
+        return OWN_VALUE, (f"differs from the {name} datasheet value ({m['mfd_um']:g} µm at "
+                           f"{m['at_um'] * 1e3:.0f} nm)")
+    if which == "grating" and abs(mfd - DEFAULT_MFD_UM) < 1e-9:
+        off = abs(wl - 1.55) > 0.05
+        return MFD_SOURCE, ("the default; at " f"{wl * 1e3:.0f} nm choose your fibre "
+                            "([grating] fiber) or give its MFD" if off else "")
+    return OWN_VALUE, ""
 
 
 # ---- material properties: your value, else the material registry --------------------- #
@@ -66,6 +91,35 @@ def absorption_note(core) -> str:
     inf = info(core)
     return ABSORPTION_NOTES.get(inf.family if inf else "",
                                 "Use the absorption measured on your film.")
+
+GAMMA_MODEL_SOURCES = {
+    "source": "2 pi n2 / (lambda A_eff), A_eff defined as in the paper the n2 comes from",
+    "vectorial": "Afshar and Monro, Opt. Express 17, 2298 (2009), Eq. 39, each material's n2",
+    "core": "2 pi n2 / (lambda A_eff), A_eff from |E|^2 (as before v0.2.0)",
+}
+
+
+def n2_convention(cfg) -> tuple[str, str]:
+    """(convention, basis) of the core's n2: your [assumptions] n2_convention, else the
+    registry's for the core material (when the n2 is the registry's), else 'transverse'."""
+    from tarang.media import materials
+    mine = str(getattr(cfg.assumptions, "n2_convention", "") or "")
+    if mine:
+        return mine, OWN_VALUE
+    inf = materials.info(cfg.materials.core)
+    value, src = material_value(cfg, "n2")
+    if inf is not None and inf.n2_convention and src != OWN_VALUE:
+        return inf.n2_convention, inf.n2_convention_basis
+    return "transverse", ("assumed: Agrawal's definition, the usual one for a waveguide-measured "
+                          "n2 (set [assumptions] n2_convention if yours differs)")
+
+
+def n2_convention_row(cfg) -> dict:
+    conv, basis = n2_convention(cfg)
+    return dict(quantity="n2 area convention", value=conv, unit="", source=basis or "-",
+                note="gamma = 2 pi n2 / (lambda A_eff) with this A_eff gives back the gamma "
+                     "measured where the n2 was extracted")
+
 
 def material_value(cfg, name: str) -> tuple[Optional[float], str]:
     """(value, source) of a material property ('n2', 'dn_dT_core', 'dn_dT_box'): your
@@ -168,18 +222,20 @@ def table(cfg, results: Optional[dict] = None) -> list[dict]:
              note=absorption_note(cfg.materials.core)),
         _material_row(cfg, "n2", "Threshold, gamma and the LLE inputs (threshold ±~2x)."),
         dict(quantity="nonlinear coefficient model",
-             value=str(getattr(cfg.assumptions, "gamma_model", "vectorial")), unit="",
-             source=("Afshar and Monro, Opt. Express 17, 2298 (2009), Eq. 39"
-                     if str(getattr(cfg.assumptions, "gamma_model", "vectorial")) == "vectorial"
-                     else "2 pi n2 / (lambda A_eff), core's n2"),
-             note="vectorial: each material's n2 where the field is, and the field's "
-                  "longitudinal part; core-only as before v0.2.0 is written beside it"),
+             value=str(getattr(cfg.assumptions, "gamma_model", "source")), unit="",
+             source=GAMMA_MODEL_SOURCES.get(str(getattr(cfg.assumptions, "gamma_model", "source")),
+                                            ""),
+             note="all three models (source convention, vectorial, core-only) are written to "
+                  "lle/lle_inputs.json; their spread is the model uncertainty of gamma"),
+        n2_convention_row(cfg),
         _material_row(cfg, "dn_dT_core", "For the resonance shift with temperature only."),
         _material_row(cfg, "dn_dT_box", "PECVD SiOx; thermal oxide is close."
                       if str(cfg.materials.box).lower().startswith("sio2")
                       else "For the resonance shift with temperature only."),
         dict(quantity="fibre mode-field diameter", value=g.mfd_um, unit="um",
-             source=MFD_SOURCE, note="Gaussian beam with its waist at the source plane."),
+             source=mfd_source(cfg, "grating")[0],
+             note="; ".join(x for x in ("Gaussian beam with its waist at the source plane.",
+                                        mfd_source(cfg, "grating")[1]) if x)),
         dict(quantity="fibre angle from vertical", value=g.fiber_angle_deg, unit="deg",
              source="your setup", note=f"beam travels {g.fiber_tilt} the waveguide"),
         dict(quantity="width tolerance", value=x.tolerance_width_um, unit="um",
@@ -201,10 +257,13 @@ def table(cfg, results: Optional[dict] = None) -> list[dict]:
         e = cfg.edge
         drop = {"fibre mode-field diameter", "fibre angle from vertical", "smallest lithography feature"}
         rows = [r_ for r_ in rows if r_["quantity"] not in drop]
+        src, extra = mfd_source(cfg, "edge")
+        if src == OWN_VALUE:
+            src = "your fibre's datasheet (design.toml)"
         rows.insert(3, dict(quantity="lensed-fibre spot (MFD)", value=e.fiber_mfd_um, unit="um",
-                            source="your fibre's datasheet",
+                            source=src,
                             note=f"± {e.mfd_tolerance_um:g} µm; round Gaussian spot, waist at the "
-                                 "working distance, TE"))
+                                 "working distance, TE" + (f"; {extra}" if extra else "")))
         rows.insert(4, dict(quantity="chip facet", value="flat", unit="", source="model limit",
                             note="cleaved or polished, perpendicular to the waveguide, no coating"))
         for r_ in rows:

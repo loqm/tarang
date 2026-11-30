@@ -22,6 +22,12 @@ refuses a range with no data at all.
 | `ta2o5` | `Black_Ta2O5_Sellmeier.csv` | Ion-beam-sputtered tantala (Ta₂O₅) film | 0.500 – 5.000 | 2.0591 | wl, n |
 | `gap` | `Wei_GaP_295K.csv` | Crystalline GaP, 295 K | 0.700 – 12.500 | 3.0551 | wl, n |
 | `al0.2ga0.8as` | `Gehrsitz_Al0.20Ga0.80As_296K.csv` | Al₀.₂Ga₀.₈As, 296 K, below the direct gap | 0.800 – 3.000 | 3.2654 | wl, n |
+| `si3n4_pecvd` | `Beliaev_SiN_PECVD.csv` | Si₃N₄ by PECVD (one recipe) | 0.300 – 1.688 | 1.9904 | wl, n, k |
+| `tio2_ald` | `Siefke_TiO2_ALD.csv` | Amorphous TiO₂ film, ALD | 0.300 – 5.989 | 2.2808 | wl, n, k |
+| `al2o3_ald` | `RodriguezdeMarcos_Al2O3_PEALD.csv` | Amorphous Al₂O₃ film, PEALD | 0.302 – 5.984 | 1.6460 | wl, n, k |
+| `hfo2` | `Franta_HfO2_film.csv` | Amorphous HfO₂ film, e-beam evaporated | 0.300 – 5.989 | 2.0520 | wl, n, k |
+| `as2s3` | `Rodney_As2S3_glass.csv` | As₂S₃ glass, 25 °C | 0.570 – 6.000 | 2.4373 | wl, n |
+| `ingap` | `Ferrini_Ga0.51In0.49P.csv` | Ga₀.₅₁In₀.₄₉P on GaAs (MOVPE) | 0.700 – 6.000 | 3.1052 | wl, n |
 | `air` | none | Vacuum / air | any | 1 | handled in code |
 
 n at 1.55 µm is interpolated from the tabulated data, not from a fit.
@@ -151,3 +157,53 @@ Changing an existing file's bytes (even its line endings) invalidates the fitted
 material cache for that key, and with it the cache key of every simulation that uses
 it. Two files (`Luke_Si3N4.csv`, `Nyakuchena_fusedSilica.csv`) are stored with
 Windows line endings for that reason; `.gitattributes` leaves CSVs untouched.
+
+## Added in v0.3.0
+
+Each file below was made from the refractiveindex.info database (references as listed
+there; check them against the papers before citing)
+([github.com/polyanskiy/refractiveindex.info-database](https://github.com/polyanskiy/refractiveindex.info-database)):
+tabulated data kept as given between 0.3 and 6 µm, formulas evaluated every 0.01 µm over
+their stated range (to 6 µm). A deposited film's index depends on its recipe: use your own
+film's measured index (a CSV of your own) when you have it. None of these has a Kerr index
+in the registry yet; give yours in `[assumptions] n2_m2_w` (and its area convention in
+`[assumptions] n2_convention`).
+
+**`si3n4_pecvd`: Beliaev_SiN_PECVD.csv**
+L. Yu. Beliaev, E. Shkondin, A. V. Lavrinenko, O. Takayama, "Optical, structural and
+composition properties of silicon nitride films deposited by reactive radio-frequency
+sputtering, low pressure and plasma-enhanced chemical vapor deposition," *Thin Solid Films*
+**763**, 139568 (2022). One PECVD recipe, 100 nm film; tabulated n, k from 0.211 to
+1.688 µm (kept from 0.3 µm). Ends at 1.69 µm: not for combs spanning far beyond the L band.
+
+**`tio2_ald`: Siefke_TiO2_ALD.csv**
+T. Siefke et al., "Materials pushing the application limits of wire grid polarizers further
+into the deep ultraviolet spectral range," *Adv. Opt. Mater.* **4**, 1780–1786 (2016).
+350 nm TiO₂ by atomic layer deposition; ellipsometry and spectrophotometry.
+
+**`al2o3_ald`: RodriguezdeMarcos_Al2O3_PEALD.csv**
+L. V. Rodriguez de Marcos et al., "Self-consistent optical properties of PEALD-Al₂O₃ thin
+films," as listed in the database: *Opt. Express* **7**, 1750–1764 (2016). Plasma-enhanced
+ALD at 300 °C.
+
+**`hfo2`: Franta_HfO2_film.csv**
+D. Franta, D. Nečas, I. Ohlídal, "Universal dispersion model for characterization of
+optical thin films over wide spectral range: application to hafnia," *Appl. Opt.* **54**,
+9108–9119 (2015). 112.7 nm amorphous film, e-beam evaporated.
+
+**`as2s3`: Rodney_As2S3_glass.csv**
+W. S. Rodney, I. H. Malitson, T. A. King, "Refractive index of arsenic trisulfide,"
+*J. Opt. Soc. Am.* **48**, 633–635 (1958). Bulk glass, 25 °C; Sellmeier formula from 0.57
+to 11.8 µm, tabulated here to 6 µm.
+
+**`ingap`: Ferrini_Ga0.51In0.49P.csv**
+R. Ferrini, G. Guizzetti, M. Patrini, A. Parisini, L. Tarricone, B. Valenti, "Optical
+functions of InGaP/GaAs epitaxial layers from 0.01 to 5.5 eV," as listed in the database:
+*Eur. Phys. J. B* **84**, 449–458 (2002). Ga₀.₅₁In₀.₄₉P lattice-matched to GaAs by MOVPE;
+formula from 0.689 µm, tabulated here from 0.70 µm.
+
+Not added, and why: diamond (no broadband index table in the database that a pole-residue
+fit can use; only 19 points across 0.31–3.1 µm), Hydex and germanium–antimony–selenide
+glasses (no published dispersion data found there), and the birefringent crystals (LiNbO₃,
+AlN, GaN, 4H-SiC, sapphire), which need anisotropic media (the next delivery).
+

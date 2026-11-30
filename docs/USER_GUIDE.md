@@ -39,7 +39,8 @@ Path B design run with the free steps only.
   - the film thickness and BOX thickness of your wafer;
   - the top cladding (here `air`);
   - your process tolerances (± width, ± thickness);
-  - your fibre: the MFD of a cleaved SMF-28 for gratings, or the spot size of the lensed
+  - your fibre: its name (the grating and edge steps offer SMF-28 Ultra, 780HP, PM780-HP,
+    HI 1060 and 1060XP with their datasheet MFD) or its MFD, or the spot size of the lensed
     fibre for edge couplers.
 
 **Where things are kept.** Every design is a folder holding `design.toml` (the settings)
@@ -176,7 +177,8 @@ keys = ["stack.core_height_um"]   # settings that hold measured values
      **Focusing** (curved teeth that focus into the waveguide tip, so no long taper is
      needed) are extra steps.
    - With edge couplers, give the spot size (MFD) of your lensed fibre and its tolerance,
-     e.g. 3.5 ± 0.5 µm.
+     e.g. 3.5 ± 0.5 µm, or pick a cleaved fibre butted to the facet: its datasheet MFD and
+     tolerance are filled in, and stay editable.
 4. **Wavelength, film and materials.**
    - **Design wavelength** (the pump, e.g. 1.550 µm).
    - **Film thickness in µm (0.7 for 700 nm).** Leave it empty to map several heights.
@@ -253,6 +255,15 @@ time-domain simulations. The figure shows the fitted indices; the table
 **Check:** the curves are smooth, and n is right at the pump (Si₃N₄ ≈ 2.0 and SiO₂ ≈ 1.44
 at 1.55 µm).
 
+**The material library.** The pickers list every material in
+`tarang/media/media.json`, each with its source in `tarang/media/data/SOURCES.md`:
+Si₃N₄ (LPCVD: Luke, Hong; PECVD: Beliaev), SiO₂, Si, Ta₂O₅, TiO₂ (ALD), Al₂O₃ (PEALD), HfO₂,
+GaP, Al₀.₂Ga₀.₈As, Ga₀.₅₁In₀.₄₉P and As₂S₃ glass (v0.3.0 added the PECVD nitride, TiO₂,
+Al₂O₃, HfO₂, InGaP and As₂S₃). A deposited film's index depends on its recipe: give your own
+film's measured index as a CSV (`wl, n[, k]`) when you have it. A material without a Kerr
+index in the registry (most of the new ones) asks for yours (`[assumptions] n2_m2_w`).
+Birefringent crystals (LiNbO₃, AlN, GaN, 4H-SiC) are not in this version.
+
 ### Cross-section
 
 **What it computes.** For a rectangular core of height H and width W on the BOX, the
@@ -278,8 +289,9 @@ exactly as before v0.2.0):
 | `box_recess_um` | the BOX etched this deep beside the core, filled by the top cladding (air when none) | an oxide window, as in Applied Nanotools' air-clad process |
 | `box_undercut_um` | that etch reaching this far under each core edge: the core stands on a narrower pedestal | isotropic etch: equal to the recess |
 | `pedestal_material` | the pedestal's material (default: the BOX's) | |
+| `damascene` | the core in a trench of the BOX, polished flush: BOX material beside the core up to its top, the top cladding (air when none) above; `box_height_um` is the oxide under the trench | the photonic Damascene process (Pfeiffer et al., Optica 3, 20 (2016)) |
 
-A slab and a recess cannot be combined in one design (v0.2.0). New faces get grid lines
+A slab, a recess and a Damascene trench cannot be combined in one design. New faces get grid lines
 like the core's, so grid snapping covers them. Every local mode solve uses the profile (the
 map, the check, the ring's dispersion and the LLE inputs), and so does every 3D cloud run
 that holds the waveguide: the ring-bus gap (under the ring and the bus), the taper (EME),
@@ -465,19 +477,30 @@ So quote D as the mesh check's **median ± spread** (report, key numbers and
 - **Effective area and Kerr coefficient over the band:** A_eff(λ) and γ(λ) = 2π n₂ /
   (λ A_eff) of TE00 (`figures/3_dispersion_profile/gamma_*.png`), the core-only form, for
   comparing geometries.
-- **The γ of the design (LLE inputs, threshold).** Since v0.2.0 the full-vectorial
-  coefficient (Afshar and Monro, Opt. Express 17, 2298 (2009), Eq. 39):
-  γ = k₀ (ε₀/μ₀) ∫ n² n₂(r) [2|e|⁴ + |e·e|²] dA / (3 |∫ Re(e × h*)·ẑ dA|²), with each
-  material's n₂ where the field is (core: your value or the published one; BOX and cladding:
-  `tarang/media/materials.json`; air: 0). One local mode solve of the pump mode, at the
-  design's mesh, snapping and cross-section profile, saved in
-  `results/nonlinear_overlaps.json`. For high-contrast cores it is **above** the core-only
-  form: the field's longitudinal part and the power flux of a mode slower than light in the
-  core (n_eff < n_core) concentrate the nonlinear interaction; for the 1550 nm and 780 nm
-  Si₃N₄ designs γ is 1.38 times the core-only value, while silica's n₂ adds only 0.1 %. The
-  core-only value is written beside it in `lle/lle_inputs.json` and the report.
-  `[assumptions] gamma_model = "core"` gives the form of earlier versions. The threshold uses
-  the same γ (n₂ / A_eff = γ λ / 2π).
+- **The γ of the design (LLE inputs, threshold).** What experiments measure is γ = ∂β/∂P
+  (or a parametric threshold, ∝ 1/γ); a published n₂ is then derived from it with a mode
+  area the authors chose, n₂ = γ_measured A_eff / k₀. Such an n₂ gives back the measured γ
+  only with the same area definition. TARANG therefore records each n₂'s area convention
+  (`tarang/media/materials.json`: `n2_convention`, and whether the source states it) and,
+  from v0.3.0, uses it (`[assumptions] gamma_model = "source"`, the default):
+  γ = 2π n₂ / (λ A_eff) with A_eff = (∫|E_t|²)² / ∫|E_t|⁴ for a transverse-field convention
+  (Agrawal's definition, the usual one). Two other models are written beside it, in
+  `lle/lle_inputs.json` (`gamma_models`) and the report:
+  - **vectorial** (Afshar and Monro, Opt. Express 17, 2298 (2009), Eq. 39):
+    γ = k₀ (ε₀/μ₀) ∫ n² n₂(r) [2|e|⁴ + |e·e|²] dA / (3 |∫ Re(e × h*)·ẑ dA|²), each material's
+    n₂ where the field is. Exact for a bulk-measured n₂; with a waveguide-extracted n₂ it
+    counts the high-index enhancement a second time (GaP, Wilson et al. 2020: measured
+    240 ± 60 /(W·m); source convention 229, vectorial 395). Where the n₂'s source measured
+    γ in a waveguide it states (`n2_calibration`, GaP), the vectorial value is also
+    recalibrated to that measurement;
+  - **core**: A_eff from |E|² (before v0.2.0).
+
+  The spread between the source-convention and the vectorial value is the model
+  uncertainty of γ, and the report states it. One local mode solve of the pump mode (and,
+  with a calibration, one of the source's waveguide) at the design's mesh, snapping and
+  profile, saved in `results/nonlinear_overlaps.json`. Your own n₂ is taken as transverse
+  unless you set `[assumptions] n2_convention`. The threshold uses the same γ
+  (n₂ / A_eff = γ λ / 2π).
 - **Guided modes by family.** Each mode at the pump is named from its field (dominant
   transverse component, nodes across the width and height: TE00, TM00, TM10 ...) and the
   report gives the total guided count with the families, next to the TE/TM counts. Where a
@@ -564,7 +587,10 @@ period, fill factor and fibre position for the highest coupling at the design wa
 **Settings:**
 - full or partial etch;
 - the fibre angle and tilt direction;
-- the fibre MFD;
+- the fibre: pick it (`grating.fiber`: its datasheet MFD for the design wavelength is filled
+  in, with a note when the datasheet gives the MFD at another wavelength or the design
+  wavelength is outside the fibre's range) or type the MFD (`grating.mfd_um`); the report
+  names the datasheet, or "your value";
 - the number of teeth;
 - the smallest feature your lithography makes;
 - the mesh (`grating.mesh_scale`, 1 = 15 cells per wavelength in the core). A thin film at

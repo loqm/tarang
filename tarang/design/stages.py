@@ -710,6 +710,7 @@ def stage_cross_section(ctx: Context) -> dict:
         dict(section="stack", key="box_undercut_um", show=lambda c: bool(c.stack.box_recess_um),
              check=_profile_check("box_undercut_um")),
         dict(section="stack", key="pedestal_material", show=lambda c: bool(c.stack.box_recess_um)),
+        dict(section="stack", key="damascene"),
         dict(section="cross_section", key="tolerance_width_um"),
         dict(section="cross_section", key="tolerance_height_um"),
         dict(section="cross_section", key="heights_um", default=_heights_default, cast=parse_list,
@@ -1860,7 +1861,8 @@ DEPENDS = {
     "apodise": ("apodise",),
     "focus": ("focus",),
     "edge": ("run.coupling", "edge"),
-    "layout": ("layout", "assumptions.gamma_model", "assumptions.n2_m2_w"),
+    "layout": ("layout", "assumptions.gamma_model", "assumptions.n2_m2_w",
+               "assumptions.n2_convention"),
     "device": ("device",),
     "report": (),
 }
@@ -1894,6 +1896,8 @@ FIGURE_VERSION = 4
 # Settings that only label where a value came from (the values themselves are hashed):
 # changing them must not repeat a stage.
 KEY_IGNORE = {"ring": {"loss_preset"},
+              "grating": {"fiber"},                  # a label: the MFD itself is in the key
+              "edge": {"fiber"},
               "cross_section": {"stop_after_map", "compare", "mesh_ladder"}}
 
 
@@ -1910,7 +1914,8 @@ def settings_key(cfg: DesignConfig, stage: str) -> str:
                     (dep == "run.coupling" and getattr(val, key) == "grating") or \
                     (sec == "measured" and getattr(val, key) is None) or \
                     (dep == "assumptions.gamma_model" and getattr(val, key) == "core") or \
-                    (dep == "assumptions.n2_m2_w" and getattr(val, key) is None):
+                    (dep == "assumptions.n2_m2_w" and getattr(val, key) is None) or \
+                    (dep == "assumptions.n2_convention" and not getattr(val, key)):
                 continue                              # the default: keys of older runs unchanged
             parts[dep] = getattr(val, key) if key else {
                 k: v for k, v in val.__dict__.items() if k not in KEY_IGNORE.get(sec, ())}

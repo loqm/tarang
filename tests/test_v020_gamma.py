@@ -60,7 +60,8 @@ def fake_overlaps(monkeypatch):
         return dict(mode="TE00", wl0=kw["wl0"], materials={"core": "si3n4", "box": "sio2",
                                                             "cladding": "air"},
                     G_per_m3={"core": 6.0e18, "box": 5.0e16, "cladding": 1.0e16},
-                    aeff_um2=0.80, n_eff=1.75, sides=2)
+                    aeff_um2=0.80, n_eff=1.75, sides=2,
+                    areas_um2={"all_field": 0.80, "transverse": 0.70, "poynting": 0.60})
     monkeypatch.setattr(nl, "overlaps", fake)
     return calls
 
@@ -68,6 +69,7 @@ def fake_overlaps(monkeypatch):
 def test_lle_inputs_use_the_vectorial_gamma(tmp_path, fake_overlaps):
     from tarang.design import lle
     ctx = _ctx(tmp_path, fake_overlaps)
+    ctx.cfg.assumptions.gamma_model = "vectorial"        # v0.3.0: no longer the default
     r = lle.export(ctx)
     data = json.loads((ctx.out / "lle" / "lle_inputs.json").read_text(encoding="utf-8"))
     g = 2.4e-19 * 6.0e18 + 2.6e-20 * 5.0e16            # air: n2 0
@@ -93,7 +95,10 @@ def test_overlaps_are_solved_once_and_reused(tmp_path, fake_overlaps):
     ctx.cfg.assumptions.n2_m2_w = 3.0e-19                # n2 needs no new solve
     data = lle.export(ctx)
     assert len(fake_overlaps) == 1
-    assert data["gamma_per_W_m"] == pytest.approx(3.0e-19 * 6.0e18 + 2.6e-20 * 5.0e16)
+    # the default model: the source convention (transverse area) of the n2
+    assert data["gamma_model"] == "source"
+    assert data["gamma_per_W_m"] == pytest.approx(2 * math.pi * 3.0e-19 / (1.55e-6 * 0.70e-12))
+    assert data["gamma_models"]["vectorial"] == pytest.approx(3.0e-19 * 6.0e18 + 2.6e-20 * 5.0e16)
 
 
 def test_gamma_model_is_checked_and_only_reruns_the_local_end():
@@ -103,6 +108,7 @@ def test_gamma_model_is_checked_and_only_reruns_the_local_end():
     c.assumptions.gamma_model = "scalar"
     assert "assumptions.gamma_model" in implausible(c)
     a, b = DesignConfig(), DesignConfig()
+    a.assumptions.gamma_model = "vectorial"
     b.assumptions.gamma_model = "core"
     for stage in ("materials", "cross_section", "ring", "gap", "grating", "focus"):
         assert settings_key(a, stage) == settings_key(b, stage)

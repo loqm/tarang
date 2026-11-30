@@ -7,6 +7,74 @@ breaking changes; they are announced here first).
 
 ## [Unreleased]
 
+Delivery 1 of v0.3.0: the nonlinear coefficient in the convention its n₂ was measured with,
+more materials, fibre presets for the MFD, Damascene waveguides and a literature comparison
+for any material.
+
+### Changed
+- **γ in the n₂ source's convention** (`[assumptions] gamma_model = "source"`, the new
+  default; `tarang/design/gamma.py`). A published n₂ is γ_measured × A_eff / k₀ for the area
+  its authors used, so it gives back the measured γ only with that area. The registry now
+  records each n₂'s area convention (`n2_convention`: transverse, all-field, vectorial or
+  bulk), whether the source states it (`n2_convention_basis`), and the waveguide where its γ
+  was measured when the source gives one (`n2_calibration`). The default γ is
+  2π n₂ / (λ A_eff) with that area (transverse |E_t|² for every waveguide-measured n₂ in the
+  registry: stated for GaP, assumed and so marked for Si₃N₄, Ta₂O₅ and AlGaAs). The
+  v0.2.0 vectorial γ (`gamma_model = "vectorial"`) and the core-only form (`"core"`) are
+  written beside it in `lle/lle_inputs.json` (`gamma_models`) and the report, with their
+  spread as the model uncertainty; for GaP the vectorial value is also recalibrated to
+  Wilson et al.'s measured γ. Why: with a waveguide-measured n₂ the vectorial overlap counts
+  the high-index enhancement twice (GaP: measured 240 ± 60 /(W·m); source convention 229,
+  vectorial 395). The layout, device and report stages run again (local, free); no other
+  stage key changes. `[assumptions] n2_convention` gives your own n₂'s convention.
+- **The fibre MFD's source** in the assumptions table: a grating MFD other than SMF-28's
+  10.4 µm was labelled with SMF-28's datasheet; it now reads "your value (design.toml)", or
+  the datasheet of the fibre you picked.
+
+### Added
+- **Fibre presets** (`tarang/design/fibres.py`; `[grating] fiber`, `[edge] fiber`): SMF-28
+  Ultra, 780HP, PM780-HP, HI 1060 and 1060XP with their datasheet MFD and tolerance. Picking
+  one in the grating or edge step fills in its MFD for the design wavelength (editable),
+  with a note when the datasheet lists the MFD at another wavelength or the design
+  wavelength is outside the fibre's range. A label only: stage keys are unchanged. The
+  example designs name their fibre.
+- **Materials** (each from the refractiveindex.info database, sources in
+  `tarang/media/data/SOURCES.md`): `si3n4_pecvd` (Beliaev 2022), `tio2_ald` (Siefke 2016),
+  `al2o3_ald` (Rodriguez de Marcos), `hfo2` (Franta 2015), `as2s3` (Rodney 1958), `ingap`
+  (Ferrini). No Kerr index is recorded for them yet: TARANG asks for yours.
+- **Damascene waveguides** (`[stack] damascene`; `Profile.trench`; `--trench`): the core in
+  a trench of the BOX, polished flush, the top cladding (or air) above, in every local mode
+  solve and every 3D run. Offered as a shape in the GUI's first step.
+- **Effective areas** (`nonlinear.overlaps` returns `areas_um2`: transverse, all-field and
+  Poynting), cached in `results/nonlinear_overlaps.json` (version 2; older files are solved
+  again, locally).
+- **Literature comparison for any material** (`validation/literature/`): each row carries its
+  own core, BOX, cladding and thickness, Damascene trench, slab and bend; new kinds `mode`
+  (n_g, n_eff, A_eff), `gamma` and `dw` (dispersive waves of a bent ring); values a paper
+  does not state are each computed (`options`), and such a row can only be "consistent with
+  the stated values"; D₂ bands from the film ±10 nm and the core index ±0.01; an FSR check
+  where the paper gives the radius; a README table and a parity figure from one run. Rows
+  for GaP (Wilson 2020), AlGaAs (Chang 2020) and Ta₂O₅ (Zhang 2026, Black 2021) join the
+  Si₃N₄ ones; Liu 2018 device A is now solved as a Damascene waveguide, not bracketed.
+  Dispersive-wave rows use 60 wavelengths (`--dw-points`) and save the n_eff curve.
+
+### Fixed
+- **Broadband solves no longer grow in memory with the number of wavelengths**
+  (`broadband.solve_profile(..., chunk=6)`): the wavelengths are solved a few at a time and
+  only n_eff, the TE fraction and the area are kept, so a bent-ring band of 60 wavelengths
+  at 70 steps per wavelength needs about the memory of one solve (≈3.5 GB). Each wavelength
+  is its own eigenproblem: the results are the same, to the last digit.
+- **A bent broadband solve could follow a slab or cladding mode instead of the ring's own
+  mode** (`broadband.solve_profile`). The fundamental mode was the highest-index mode of its
+  polarisation. In a bent solve, light in a slab across the chip (a pedestal or rib) or in
+  the cladding outside the ring has its index referred to the radius R, so it can show a
+  higher n_eff than the ring mode, mostly at long wavelengths. Now only modes with at least
+  half of the largest core power share are candidates, then the highest n_eff wins; the
+  core share is recorded (`core_share_TE0` / `_TM0`). Found on Black et al. 2021 (Ta₂O₅,
+  50 nm pedestal, R 21.25 µm): above 2.05 µm the old choice jumped to slab modes, which
+  moved the computed dispersive waves. The design stages use the straight broadband solve
+  and strips without a slab, where the ring mode was already the highest: unchanged.
+
 ## [0.2.0] - 2026-11-29
 
 TARANG for any isotropic material, not Si3N4 only: materials from refractive-index data, the

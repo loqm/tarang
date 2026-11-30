@@ -87,6 +87,10 @@ class Stack:
                                      "an isotropic etch: equal to the recess)", "um")
     pedestal_material: str = _f("", "Material of that pedestal (media.json key); empty = the BOX "
                                     "material")
+    damascene: bool = _f(False, "Photonic Damascene: the core sits in a trench in the BOX, "
+                                "polished flush, so the BOX material is beside it up to its "
+                                "top and the top cladding (air if none) above; box_height_um is "
+                                "then the oxide under the trench")
 
 
 @dataclass
@@ -168,6 +172,8 @@ class Grating:
                                     "'towards' the waveguide (fibres on two holders form a V) or "
                                     "'away' from it")
     mfd_um: float = _f(10.4, "Fibre mode-field diameter", "um")
+    fiber: str = _f("", "Fibre the MFD is taken from (tarang/design/fibres.py: 'SMF-28 Ultra', "
+                        "'780HP', 'PM780-HP', 'HI 1060', '1060XP'); empty: the MFD is your value")
     n_teeth: int = _f(30, "Number of grating periods")
     width_um: float = _f(12.0, "Grating width (transverse)", "um")
     fill_factors: list = _f([], "Fill factors (tooth / period) to try (default: 0.5-0.9 for a "
@@ -295,6 +301,8 @@ class Edge:
     fiber_mfd_um: float = _f(3.5, "Mode-field diameter of the lensed fibre's spot (1/e^2 intensity "
                                   "diameter at the focus)", "um")
     mfd_tolerance_um: float = _f(0.5, "Spread of the spot size (+/-; datasheet tolerance)", "um")
+    fiber: str = _f("", "Fibre the spot size is taken from, for a cleaved (not lensed) fibre at "
+                        "the facet (as [grating] fiber); empty: your lensed fibre's spot")
     facet_widths_um: list = _f([], "Facet widths for the overlap map (empty: from the waveguide "
                                    "width to 2 x the MFD)", "um")
     facet_width_um: Optional[float] = _f(None, "Facet width used (empty: the recommended one)", "um")
@@ -341,10 +349,17 @@ class Assumptions:
     dn_dT_core_per_K: Optional[float] = _f(None, "Thermo-optic coefficient of the core (default: "
                                                  "the core material's published value; Si3N4 "
                                                  "2.45e-5)", "1/K")
-    gamma_model: str = _f("vectorial", "Nonlinear coefficient: 'vectorial' (full-vectorial, "
-                                       "with each material's n2 where the field is: Afshar and "
-                                       "Monro 2009) or 'core' (2 pi n2 / (lambda A_eff) with the "
-                                       "core's n2, as before v0.2.0)")
+    gamma_model: str = _f("source", "Nonlinear coefficient: 'source' (2 pi n2 / (lambda A_eff) "
+                                    "with A_eff defined as in the paper the n2 comes from, so "
+                                    "the n2 gives back the gamma that paper measured; the "
+                                    "default from v0.3.0), 'vectorial' (Afshar and Monro 2009 "
+                                    "with each material's n2: for a bulk-measured n2) or 'core' "
+                                    "(2 pi n2 / (lambda A_eff), A_eff from |E|^2, as before "
+                                    "v0.2.0). All three are written to the LLE inputs.")
+    n2_convention: str = _f("", "Mode-area convention of your n2 value: 'transverse' (A_eff "
+                                "from |E_t|^2, Agrawal), 'all-field' (|E|^2), 'vectorial' or "
+                                "'bulk' (empty: the registry's for the core material, else "
+                                "'transverse')")
     dn_dT_box_per_K: Optional[float] = _f(None, "Thermo-optic coefficient of the BOX (default: the "
                                                 "BOX material's published value; SiO2 0.95e-5)",
                                           "1/K")
@@ -423,9 +438,12 @@ class Device:
 # If a run folder already has results for the stage and its design.toml lacks the setting,
 # the legacy value is used (so saved simulations stay valid), and the stage's settings key
 # leaves it out (so the stage is not repeated).
+#: [assumptions] gamma_model choices (tarang.design.lle)
+GAMMA_MODELS = ("source", "vectorial", "core")
+
 LEGACY = {"cross_section": {"snap_grid": False, "pump_mode": "TE00", "snap_sides": 1},
           "stack": {"slab_um": 0.0, "slab_width_um": None, "box_recess_um": 0.0,
-                    "box_undercut_um": 0.0, "pedestal_material": ""},
+                    "box_undercut_um": 0.0, "pedestal_material": "", "damascene": False},
           "checks": {"angle_sweep_deg": [], "grating_mesh_ladder": [], "sidewall_sweep_deg": [],
                      "sidewall_grating_deg": [], "sidewall_reference": "top",
                      "ladder_boundary": ""},
@@ -633,19 +651,32 @@ def implausible(cfg: "DesignConfig") -> dict[str, str]:
     if pm not in ("TE00", "TM00"):
         out["cross_section.pump_mode"] = (f"Pump mode {cfg.cross_section.pump_mode!r}: use "
                                           "TE00 or TM00.")
-    gm = str(getattr(cfg.assumptions, "gamma_model", "vectorial"))
-    if gm not in ("vectorial", "core"):
-        out["assumptions.gamma_model"] = (f"gamma_model {gm!r}: use 'vectorial' or 'core'.")
+    gm = str(getattr(cfg.assumptions, "gamma_model", "source"))
+    if gm not in GAMMA_MODELS:
+        out["assumptions.gamma_model"] = (f"gamma_model {gm!r}: use 'source', 'vectorial' or "
+                                          "'core'.")
+    from tarang.design import fibres
+    for sec in ("grating", "edge"):
+        name = str(getattr(getattr(cfg, sec), "fiber", "") or "")
+        if name and name != fibres.OWN and name not in fibres.FIBRES:
+            out[f"{sec}.fiber"] = (f"Fibre {name!r}: choose one of {', '.join(fibres.FIBRES)}, "
+                                   "or leave it empty and give the MFD yourself.")
+    from tarang.media.materials import N2_CONVENTIONS
+    nc = str(getattr(cfg.assumptions, "n2_convention", "") or "")
+    if nc and nc not in N2_CONVENTIONS:
+        out["assumptions.n2_convention"] = (f"n2_convention {nc!r}: use one of "
+                                            f"{', '.join(N2_CONVENTIONS)}, or leave it empty.")
     return out
 
 
 def profile_of(cfg):
     """The cross-section profile of the design settings ([stack] slab, recess, undercut,
-    pedestal); the default profile (a plain strip) when none is set."""
+    pedestal, damascene); the default profile (a plain strip) when none is set."""
     from tarang.waveguide.dispersion_mapping.profile import Profile
     st = cfg.stack
     return Profile(slab_um=float(st.slab_um or 0.0),
                    slab_width_um=(None if st.slab_width_um in (None, "") else float(st.slab_width_um)),
                    recess_um=float(st.box_recess_um or 0.0),
                    undercut_um=float(st.box_undercut_um or 0.0),
-                   pedestal=str(st.pedestal_material or ""))
+                   pedestal=str(st.pedestal_material or ""),
+                   trench=bool(getattr(st, "damascene", False)))
