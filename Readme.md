@@ -146,7 +146,7 @@ Existing environment, new code: `git pull`, then `pip install -e ".[plots,layout
 
 | Extra | Adds |
 |---|---|
-| (none) | `tidy3d` ≥ 2.12, < 3; `numpy`, `pandas`, `pydantic`, `matplotlib`, `dynesty` |
+| (none) | `tidy3d` ≥ 2.12, < 2.13; `numpy`, `pandas`, `pydantic`, `matplotlib`, `dynesty` |
 | `[plots]` | `getdist`, `corner` (posterior plots) |
 | `[notebooks]` | `jupyterlab`, `ipykernel`, `ipython` |
 | `[layout]` | `gdstk` (GDS export of the guided design) |
@@ -631,7 +631,9 @@ Details: [USER_GUIDE, Figures for a paper](docs/USER_GUIDE.md).
 - **Pre-v0.1.0 names** (`ringResonator`, `sub_medium`, ...) were removed in v0.2.0; using
   one stops with an error that names the new one
   ([CHANGELOG.md](CHANGELOG.md#upgrading-from-pre-010-code)).
-- **Tidy3D 2.x only**, tested with 2.12. **MultiNest** is not available on Windows (dynesty is
+- **Tidy3D 2.12 only.** Tidy3D 2.13 solves bent modes locally only with the separate
+  `tidy3d-extras` package, so TARANG's bend and ring checks would stop there; 2.13 is
+  excluded until TARANG supports it. **MultiNest** is not available on Windows (dynesty is
 
   used).
 - The resonator-arc builder triggers Tidy3D's warning `Override structures should be 'Box'`.

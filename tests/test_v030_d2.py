@@ -310,3 +310,11 @@ def test_broadband_never_follows_a_slab_mode_and_matches_the_old_pick_for_pure_m
     pick = bb.follow_pump(rows, 3, te=True)
     assert [p[0] for p in pick] == [r[0] for r in N]
     assert pick == [bb._fundamental(row, te=True) for row in rows]
+
+
+def test_tidy3d_is_limited_to_the_tested_release():
+    """Tidy3D 2.13 solves bent modes locally only with tidy3d-extras: TARANG stays on 2.12."""
+    import tomllib
+    deps = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))["project"]["dependencies"]
+    t3d = [d for d in deps if d.split(">")[0].split("<")[0].split("=")[0].strip() == "tidy3d"]
+    assert t3d == ["tidy3d>=2.12,<2.13"]

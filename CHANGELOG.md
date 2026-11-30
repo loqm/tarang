@@ -35,6 +35,10 @@ breaking changes; they are announced here first).
   before.
 
 ### Fixed (delivery 2)
+- **Tidy3D limited to 2.12** (`tidy3d>=2.12,<2.13`, was `<3`). Tidy3D 2.13.0 needs the
+  separate `tidy3d-extras` package for a local mode solve with a bend radius. Without it,
+  every bend and ring check fails ("requires 'tidy3d-extras'"), and a fresh install picked
+  2.13. Plain 2.12.2 solves bends locally.
 - **The pump mode is followed across the band, not re-picked at each wavelength.** Both
   the point solver (`dispersion_mapping.core`) and the broadband solver picked the
   highest-index TE- or TM-like mode separately at every wavelength. Where TM00 hybridises
