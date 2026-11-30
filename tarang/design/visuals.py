@@ -108,8 +108,8 @@ def _mode_panel(ctx, ax, H, W) -> None:
     cfg = ctx.cfg
     wl = cfg.run.wavelength_um
     sim = dm.build_sim(H, W, wl0=wl, steps=cfg.cross_section.decision_steps,
-                       box=cfg.stack.box_height_um, core=cfg.materials.core,
-                       substrate=cfg.materials.box, cladding=cfg.materials.cladding,
+                       box=cfg.stack.box_height_um, core=_mk(cfg, cfg.materials.core),
+                       substrate=_mk(cfg, cfg.materials.box), cladding=_mk(cfg, cfg.materials.cladding),
                        cladding_height=cfg.stack.cladding_height_um, band=ctx.band,
                        profile=profile_of(cfg))
     plane = td.Box(center=(0, 0, sim.center[2]), size=(0, sim.size[1], sim.size[2]))
@@ -780,3 +780,9 @@ def fmt_minutes(seconds: float) -> str:
 
 def deg(x: float) -> float:
     return math.degrees(x)
+
+
+def _mk(cfg, key):
+    """The solver key of a material: a crystal gets the design's orientation."""
+    from tarang.design.config import material_key
+    return material_key(cfg, key)

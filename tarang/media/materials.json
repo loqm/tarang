@@ -191,5 +191,59 @@
   "family": "iii-v",
   "n2_convention": "", "n2_convention_basis": "",
   "n2_calibration": null
+ },
+ "su8": {
+  "name": "SU-8 3000 epoxy photoresist (Microchem datasheet)",
+  "n2_m2_w": null, "n2_source": "",
+  "dn_dT_per_K": null, "dn_dT_source": "",
+  "band_gap_ev": null, "band_gap_source": "",
+  "transparent_um": null, "transparent_source": "",
+  "family": "polymer",
+  "n2_convention": "", "n2_convention_basis": "",
+  "n2_calibration": null
+ },
+ "linbo3": {
+  "name": "LiNbO3, congruent, 21 C (uniaxial: o and e tables)",
+  "n2_m2_w": null, "n2_source": "",
+  "dn_dT_per_K": null, "dn_dT_source": "",
+  "band_gap_ev": null, "band_gap_source": "",
+  "transparent_um": null, "transparent_source": "",
+  "family": "crystal",
+  "n2_convention": "", "n2_convention_basis": "",
+  "n2_calibration": null,
+  "anisotropy": "uniaxial"
+ },
+ "aln": {
+  "name": "AlN single crystal (wurtzite; uniaxial: o and e tables)",
+  "n2_m2_w": null, "n2_source": "",
+  "dn_dT_per_K": null, "dn_dT_source": "",
+  "band_gap_ev": null, "band_gap_source": "",
+  "transparent_um": null, "transparent_source": "",
+  "family": "crystal",
+  "n2_convention": "", "n2_convention_basis": "",
+  "n2_calibration": null,
+  "anisotropy": "uniaxial"
+ },
+ "sic_4h": {
+  "name": "4H-SiC (hexagonal; uniaxial: o and e tables)",
+  "n2_m2_w": null, "n2_source": "",
+  "dn_dT_per_K": null, "dn_dT_source": "",
+  "band_gap_ev": null, "band_gap_source": "",
+  "transparent_um": null, "transparent_source": "",
+  "family": "crystal",
+  "n2_convention": "", "n2_convention_basis": "",
+  "n2_calibration": null,
+  "anisotropy": "uniaxial"
+ },
+ "sapphire": {
+  "name": "Synthetic sapphire, 20 C (uniaxial: o and e tables)",
+  "n2_m2_w": null, "n2_source": "",
+  "dn_dT_per_K": null, "dn_dT_source": "",
+  "band_gap_ev": null, "band_gap_source": "",
+  "transparent_um": null, "transparent_source": "",
+  "family": "crystal",
+  "n2_convention": "", "n2_convention_basis": "",
+  "n2_calibration": null,
+  "anisotropy": "uniaxial"
  }
 }

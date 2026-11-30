@@ -49,6 +49,19 @@ def run_checks(cfg, band: tuple[float, float], n_at_wl: Optional[dict] = None) -
                             "its Kerr index and thermo-optic coefficient come from your "
                             "settings ([assumptions]) only."))
 
+    # ---- crystals: which index each polarisation sees, and what is not modelled
+    from tarang.design.config import material_key
+    from tarang.media import crystal
+    for role in ("core", "box", "cladding"):
+        key = str(getattr(cfg.materials, role))
+        if crystal.is_crystal(key):
+            ok = material_key(cfg, key)
+            told = crystal.describe(ok) if "@" in str(ok) else (
+                f"{key} is a uniaxial crystal; its orientation ([stack] crystal_cut) is not set.")
+            out.append(_row("note", "crystal", key,
+                            f"The {role}: {told} Second-order effects (χ(2): second-harmonic "
+                            "generation, the electro-optic effect) are not modelled."))
+
     # ---- measured transparency window
     for role in ("core", "box", "cladding"):
         key = str(getattr(cfg.materials, role))

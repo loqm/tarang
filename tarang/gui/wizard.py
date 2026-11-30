@@ -97,6 +97,50 @@ def material_options(role: str) -> list[str]:
     return keys + [OTHER]
 
 
+def _crystals(cfg) -> list[str]:
+    from tarang.design.config import crystals_in
+    return crystals_in(cfg)
+
+
+CRYSTAL_CUTS = {"z": "z-cut: optic axis vertical (rings supported)",
+                "x": "x-cut: optic axis in the plane (not for a ring)",
+                "y": "y-cut: optic axis in the plane (not for a ring)"}
+
+
+def crystals_picked(values: dict) -> list[str]:
+    """The crystal materials among a form's core, BOX and cladding."""
+    from tarang.media import crystal
+    out = []
+    for role in ("materials.core", "materials.box", "materials.cladding"):
+        k = str(values.get(role) or "")
+        if k and crystal.is_crystal(k) and crystal.base(k) not in out:
+            out.append(crystal.base(k))
+    return out
+
+
+def crystal_notice(names: list[str], cut: str) -> tuple[str, str]:
+    """('info' | 'error', what the chosen cut means for these crystals)."""
+    from tarang.media import crystal
+    if cut != "z":
+        return "error", (f"{', '.join(names)}: {crystal.a_cut(cut)} ring is not supported. Going round "
+                         "a ring the light travels along different crystal axes, so the index "
+                         "changes round it; TARANG does not model that yet. A ring design needs "
+                         "the z-cut.")
+    told = " ".join(crystal.describe(f"{n}@z") for n in names)
+    return "info", told + " Second-order effects (χ(2): SHG, electro-optics) are not modelled."
+
+
+def apply_crystal_default(cfg, values: dict) -> None:
+    """A crystal picked without a cut gets crystal_cut = 'z' written to the design file (the
+    cut a ring design supports), so the value is always there to see and change."""
+    if "stack.crystal_cut" in values and values["stack.crystal_cut"]:
+        return
+    merged = {f"materials.{r}": values.get(f"materials.{r}", getattr(cfg.materials, r))
+              for r in ("core", "box", "cladding")}
+    if crystals_picked(merged) and not str(cfg.stack.crystal_cut or ""):
+        values["stack.crystal_cut"] = "z"
+
+
 def material_caption(key, wl_um: float) -> str:
     """One line on a material at the design wavelength: name, index, Kerr index,
     transparency (each from the registry or the table; what is not recorded says so)."""
@@ -106,8 +150,13 @@ def material_caption(key, wl_um: float) -> str:
         return "Air: n = 1, no Kerr effect."
     n = table_index(k, wl_um)
     inf = info(k)
-    head = (inf.name if inf else k) + (f" · n = {n:.4f} at {wl_um:g} µm" if n else
-                                       " · index table not found")
+    if inf is not None and inf.anisotropy:
+        ne = table_index(k, wl_um, "e")
+        head = inf.name + (f" · n_o = {n:.4f}, n_e = {ne:.4f} at {wl_um:g} µm" if n and ne
+                           else " · index table not found")
+    else:
+        head = (inf.name if inf else k) + (f" · n = {n:.4f} at {wl_um:g} µm" if n else
+                                           " · index table not found")
     if inf is None:
         return head + " · not in the material registry: n2 and dn/dT come from your settings."
     bits = [head, f"n2 = {inf.n2_m2_w:.2g} m²/W" if inf.n2_m2_w else "n2 not recorded"]
@@ -164,7 +213,7 @@ STEPS: list[Step] = [
          "follows from these choices; they can be changed later (the steps they affect run again).",
          ["run.name", "run.goal", "run.coupling", "run.wavelength_um", "stack.core_height_um",
           "stack.box_height_um", "materials.core", "materials.box", "materials.cladding",
-          "ring.loss_preset", "apodise.run", "focus.run", "edge.fiber_mfd_um"],
+          "stack.crystal_cut", "ring.loss_preset", "apodise.run", "focus.run", "edge.fiber_mfd_um"],
          picture=_start_picture),
     Step("materials", "Materials", ("materials",),
          "Refractive index of every material over the band, fitted for the solvers (local, free, "
@@ -251,6 +300,7 @@ STEP_KEYS = [s.key for s in STEPS]
 
 # fields that only make sense with a goal or a coupling, or with another field on
 FIELD_WHEN = {
+    "stack.crystal_cut": lambda c: bool(_crystals(c)),
     "apodise.run": lambda c: _coupling(c) == "grating",
     "focus.run": lambda c: _coupling(c) == "grating",
     "edge.fiber_mfd_um": lambda c: _coupling(c) == "edge",
@@ -300,6 +350,7 @@ LABELS = {
     "grating.fiber_angle_deg": "Fibre angle from vertical (deg)", "grating.fiber_tilt": "Beam travels … the waveguide",
     "grating.mfd_um": "Fibre MFD (µm)", "grating.n_teeth": "Number of teeth",
     "grating.fiber": "Fibre (sets the MFD from its datasheet)",
+    "stack.crystal_cut": "Crystal cut (axis normal to the chip)",
     "edge.fiber": "Cleaved fibre at the facet (sets the spot; empty: lensed fibre)",
     "grating.min_feature_um": "Smallest feature (µm)", "grating.check_3d": "Also simulate in 3D",
     "checks.band": "Coupling across the band", "checks.grating_extras": "Grating tolerances and reflection",
@@ -346,7 +397,8 @@ def _choices() -> dict:
             "ring.loss_preset": list(LOSS_PRESETS), "edge.profile": ["(recommended)", *PROFILES],
             "cross_section.pump_mode": ["TE00", "TM00"],
             "grating.fiber": [fibres.OWN, *fibres.FIBRES], "edge.fiber": [fibres.OWN, *fibres.FIBRES],
-            "assumptions.gamma_model": list(GAMMA_MODELS)}
+            "assumptions.gamma_model": list(GAMMA_MODELS),
+            "stack.crystal_cut": list(CRYSTAL_CUTS)}
 
 
 CHOICE_LABELS = {
@@ -557,6 +609,7 @@ def save_fields(run: Path, values: dict) -> str:
     run = Path(run)
     cfg = data.load_config(run)
     apply_fibre_presets(cfg, values)
+    apply_crystal_default(cfg, values)
     if "ring.loss_preset" in values and values["ring.loss_preset"] != cfg.ring.loss_preset:
         # a new preset: its losses replace the old preset's (unless typed in the same form)
         for k in ("ring.scattering_loss_db_cm", "ring.absorption_loss_db_cm"):

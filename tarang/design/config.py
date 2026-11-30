@@ -91,6 +91,13 @@ class Stack:
                                 "polished flush, so the BOX material is beside it up to its "
                                 "top and the top cladding (air if none) above; box_height_um is "
                                 "then the oxide under the trench")
+    crystal_cut: str = _f("", "For a crystal in the stack (LiNbO3, AlN, 4H-SiC, sapphire): the "
+                              "crystal axis normal to the chip. 'z' = the optic axis vertical "
+                              "(z-cut LN, c-axis AlN or 4H-SiC, c-plane sapphire), the cut a "
+                              "ring design needs; it applies to every crystal in the stack. "
+                              "Required when a material is a crystal; ignored otherwise")
+    propagation: str = _f("", "x- or y-cut crystals only (straight waveguides, outside the ring "
+                              "design): the crystal axis the light travels along")
 
 
 @dataclass
@@ -443,7 +450,8 @@ GAMMA_MODELS = ("source", "vectorial", "core")
 
 LEGACY = {"cross_section": {"snap_grid": False, "pump_mode": "TE00", "snap_sides": 1},
           "stack": {"slab_um": 0.0, "slab_width_um": None, "box_recess_um": 0.0,
-                    "box_undercut_um": 0.0, "pedestal_material": "", "damascene": False},
+                    "box_undercut_um": 0.0, "pedestal_material": "", "damascene": False,
+                    "crystal_cut": "", "propagation": ""},
           "checks": {"angle_sweep_deg": [], "grating_mesh_ladder": [], "sidewall_sweep_deg": [],
                      "sidewall_grating_deg": [], "sidewall_reference": "top",
                      "ladder_boundary": ""},
@@ -661,12 +669,66 @@ def implausible(cfg: "DesignConfig") -> dict[str, str]:
         if name and name != fibres.OWN and name not in fibres.FIBRES:
             out[f"{sec}.fiber"] = (f"Fibre {name!r}: choose one of {', '.join(fibres.FIBRES)}, "
                                    "or leave it empty and give the MFD yourself.")
+    out.update(crystal_problems(cfg))
     from tarang.media.materials import N2_CONVENTIONS
     nc = str(getattr(cfg.assumptions, "n2_convention", "") or "")
     if nc and nc not in N2_CONVENTIONS:
         out["assumptions.n2_convention"] = (f"n2_convention {nc!r}: use one of "
                                             f"{', '.join(N2_CONVENTIONS)}, or leave it empty.")
     return out
+
+
+CRYSTAL_ROLES = (("materials", "core"), ("materials", "box"), ("materials", "cladding"),
+                 ("stack", "pedestal_material"))
+
+
+def crystals_in(cfg) -> list[str]:
+    """The crystal materials of the stack (see tarang.media.crystal), in role order."""
+    from tarang.media import crystal
+    out = []
+    for sec, key in CRYSTAL_ROLES:
+        k = str(getattr(getattr(cfg, sec), key, "") or "")
+        if k and crystal.is_crystal(k) and crystal.base(k) not in out:
+            out.append(crystal.base(k))
+    return out
+
+
+def crystal_problems(cfg) -> dict[str, str]:
+    """{"stack.crystal_cut": why} when a crystal's orientation is missing or not one a ring
+    design supports."""
+    from tarang.media import crystal
+    names = crystals_in(cfg)
+    if not names:
+        return {}
+    cut = str(getattr(cfg.stack, "crystal_cut", "") or "").strip().lower()
+    which = ", ".join(names)
+    if not cut:
+        return {"stack.crystal_cut": (
+            f"{which} is a uniaxial crystal: set [stack] crystal_cut. 'z' (the optic axis "
+            "vertical: z-cut LN, c-axis AlN, c-plane sapphire) is the cut a ring design "
+            "supports.")}
+    if cut not in crystal.CUTS:
+        return {"stack.crystal_cut": f"crystal_cut {cut!r}: use 'z' (the optic axis vertical)."}
+    if cut != "z":
+        return {"stack.crystal_cut": (
+            f"{which}: {crystal.a_cut(cut)} ring is not supported. Going round a ring the light travels "
+            "along different crystal axes, so the index changes round it; TARANG does not "
+            "model that yet. A ring design needs crystal_cut = 'z'. (x- and y-cut straight "
+            "waveguides can be solved with the dispersion-mapping tools.)")}
+    return {}
+
+
+def material_key(cfg, key):
+    """The key the solvers use for a material of this design: a crystal gets its orientation
+    ('linbo3' -> 'linbo3@z'); every other key is returned unchanged."""
+    from tarang.media import crystal
+    if key is None or not crystal.is_crystal(key) or "@" in str(key):
+        return key
+    try:
+        return crystal.oriented(key, getattr(cfg.stack, "crystal_cut", "") or None,
+                                getattr(cfg.stack, "propagation", "") or None)
+    except ValueError:              # no or bad orientation: implausible() reports it, and the
+        return key                  # medium builder refuses the bare crystal key
 
 
 def profile_of(cfg):
@@ -678,5 +740,5 @@ def profile_of(cfg):
                    slab_width_um=(None if st.slab_width_um in (None, "") else float(st.slab_width_um)),
                    recess_um=float(st.box_recess_um or 0.0),
                    undercut_um=float(st.box_undercut_um or 0.0),
-                   pedestal=str(st.pedestal_material or ""),
+                   pedestal=str(material_key(cfg, st.pedestal_material or "") or ""),
                    trench=bool(getattr(st, "damascene", False)))

@@ -26,6 +26,7 @@ from tidy3d.constants import C_0
 
 from tarang import geometries
 from tarang import utilities
+from tarang.media.medium_helper import index_of
 
 if TYPE_CHECKING:
     from .waveguide import RidgeWaveguide
@@ -73,11 +74,16 @@ def modes_in_geometry(
 
     freq0 = C_0 / wavelength_um
 
-    n_sub = float(np.real(box_medium.eps_model(freq0)) ** 0.5)
+    def _n(med):              # sqrt(Re eps) as before; a crystal: its largest axis
+        if isinstance(med, td.AnisotropicMedium):
+            return index_of(med, freq0)
+        return float(np.real(med.eps_model(freq0)) ** 0.5)
+
+    n_sub = _n(box_medium)
     if top_cladding_medium is not None and top_cladding_height > 0:
         # Guiding cutoff is the highest surrounding index (substrate or top cladding)
-        n_sub = max(n_sub, float(np.real(top_cladding_medium.eps_model(freq0)) ** 0.5))
-    n_core = float(np.real(core_medium.eps_model(freq0)) ** 0.5)
+        n_sub = max(n_sub, _n(top_cladding_medium))
+    n_core = _n(core_medium)
     wl_nm = int(wavelength_um * 1000)
 
     if preview_geometry:

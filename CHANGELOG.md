@@ -7,6 +7,52 @@ breaking changes; they are announced here first).
 
 ## [Unreleased]
 
+### Added (delivery 2: crystals)
+- **Uniaxial crystals with the optic axis along a chip axis**: LiNbO₃ (Zelmon 1997), AlN
+  (Pastrňák 1966), 4H-SiC (Wang 2013) and sapphire (Malitson 1972), each with its ordinary
+  and extraordinary table (`media.json`: `{"o": ..., "e": ...}`), built as a diagonal
+  `td.AnisotropicMedium` for the orientation (`tarang/media/crystal.py`). z-cut (optic axis
+  vertical) is exact everywhere, rings and 3D included; x- or y-cut straight waveguides are
+  exact; an x- or y-cut bend or ring is refused before anything is built. Keys carry the
+  orientation: `linbo3@z`, `linbo3@x/y`; a bare crystal key is refused.
+- **`[stack] crystal_cut`** (and `propagation`): required when a material of the stack is a
+  crystal; the GUI and new designs write `"z"`. A crystal without it, or an x- or y-cut in a
+  ring design, is refused when the design loads, with the reason. In the keys only when the
+  stack holds a crystal: every existing design's keys are unchanged.
+- The Materials step shows both indices of a crystal and which one each polarisation sees
+  (a material-check note, with "χ⁽²⁾ not modelled"); the GUI's material caption gives n_o
+  and n_e, and a crystal cut selector appears with its notice.
+- **SU-8** (Microchem SU-8 3000 datasheet) as a cladding.
+- **Literature rows on crystals**: AlN (Liu et al., Nat. Commun. 2021: c-axis AlN on
+  sapphire, TM00 ring, measured D₂) and x-cut LiNbO₃ (Fergestad et al., arXiv:2312.17108:
+  measured GVD of TE00 and TM00 at two widths); new kind `gvd` (β₂ of a straight waveguide:
+  agrees within 20 % or the paper's stated scatter); rows take `crystal_cut`,
+  `propagation` and `sidewall_deg`.
+
+### Changed (delivery 2)
+- One index helper (`medium_helper.index_of`) for mesh sizes, mode-search targets and
+  cutoffs: for a crystal its largest axis; for every other medium exactly the value used
+  before.
+
+### Fixed (delivery 2)
+- **The pump mode is followed across the band, not re-picked at each wavelength.** Both
+  the point solver (`dispersion_mapping.core`) and the broadband solver picked the
+  highest-index TE- or TM-like mode separately at every wavelength. Where TM00 hybridises
+  with TE10 and the TE fraction crosses 0.5 inside the band, that pick jumps between the two
+  branches, and the jump becomes a spike in the dispersion. x-cut LiNbO₃ along z, 1.85 ×
+  0.6 µm, gave β₂ = 1.3 × 10⁵ fs²/mm. Now:
+  - TE00 and TM00 are identified at the pump. TM00 is the highest mode other than TE00
+    with a TE fraction below 0.6, so at a TM00–TE10 mixture it is the upper branch, on both
+    snapping sides.
+  - Each mode is then followed. The point solver uses Tidy3D's field-overlap tracking
+    (`ModeSortSpec(track_freq="central")`). The broadband solver solves in chunks, so it
+    follows the curve's continuation together with the TE fraction (`follow_pump`). A
+    crossing of two pure modes keeps the pump polarisation.
+  - Pure modes give exactly the old curves.
+  - The record keeps how hybrid each pump mode is (`mix_TE0`, `mix_TM0`: 0 pure, 0.5 an
+    even mixture). The literature comparison marks a row whose pump mode is hybrid
+    (`hybrid`, `pump_mix`).
+
 Delivery 1 of v0.3.0: the nonlinear coefficient in the convention its n₂ was measured with,
 more materials, fibre presets for the MFD, Damascene waveguides and a literature comparison
 for any material.

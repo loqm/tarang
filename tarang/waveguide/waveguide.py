@@ -23,6 +23,7 @@ from typing import Dict, Any, Optional
 import numpy as np
 import tidy3d as td
 from tidy3d.plugins.mode import ModeSolver
+from tarang.media.medium_helper import index_of
 
 # Speed of light in um/ps (from Tidy3D native um/s constant)
 C_UM_PS = td.C_0 / 1e12  # Result: ~299.792458
@@ -129,10 +130,10 @@ class RidgeWaveguide(RenamedAttributes):
     def _cutoff_index(self, freq0: float) -> float:
         """Highest index surrounding the core (substrate or top cladding; air = 1).
         A mode is guided only if its n_eff exceeds this value."""
-        n_sub = float(np.real(np.sqrt(self.box_medium.eps_model(freq0))))
+        n_sub = index_of(self.box_medium, freq0)
         n_top = 1.0
         if self.top_cladding_medium is not None and self.top_cladding_height > 0:
-            n_top = float(np.real(np.sqrt(self.top_cladding_medium.eps_model(freq0))))
+            n_top = index_of(self.top_cladding_medium, freq0)
         return max(n_sub, n_top)
 
     def get_modes(
@@ -148,8 +149,8 @@ class RidgeWaveguide(RenamedAttributes):
         with ``require_guided=True`` a WaveguideModeError is raised instead.
         """
         freq0 = td.C_0 / self.wavelength_um
-        n_core = float(np.real(np.sqrt(self.core_medium.eps_model(freq0))))
-        n_sub = float(np.real(np.sqrt(self.box_medium.eps_model(freq0))))
+        n_core = index_of(self.core_medium, freq0)
+        n_sub = index_of(self.box_medium, freq0)
         n_cut = self._cutoff_index(freq0)
 
         mode_plane = td.Box(
@@ -251,7 +252,7 @@ class RidgeWaveguide(RenamedAttributes):
                 "fine_steps_per_wvl >= 50 for quantitative dispersion."
             )
         freq0 = td.C_0 / self.wavelength_um
-        n_core_guess = float(np.real(np.sqrt(self.core_medium.eps_model(freq0))))
+        n_core_guess = index_of(self.core_medium, freq0)
         n_cut = self._cutoff_index(freq0)
 
         mid_idx = num_points // 2
@@ -535,7 +536,7 @@ class RidgeWaveguide(RenamedAttributes):
         for the fundamental TE00 mode on this waveguide geometry.
         """
         freq0 = td.C_0 / self.wavelength_um
-        n_core_guess = float(np.real(np.sqrt(self.core_medium.eps_model(freq0))))
+        n_core_guess = index_of(self.core_medium, freq0)
 
         # Determine evaluation cross-section domain
         plane_size_y = sim_size_y if sim_size_y is not None else float(self.sim.size[1])

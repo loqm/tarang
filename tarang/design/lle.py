@@ -74,8 +74,8 @@ def nonlinear(ctx, H: float, W: float) -> Optional[dict]:
     prof = profile_of(cfg)
     sides = ctx.snap_sides if snap else 1
     inputs = dict(H=H, W=W, wl=cfg.run.wavelength_um, steps=int(cfg.cross_section.decision_steps),
-                  box=cfg.stack.box_height_um, core=cfg.materials.core, substrate=cfg.materials.box,
-                  cladding=cfg.materials.cladding, cladding_height=cfg.stack.cladding_height_um,
+                  box=cfg.stack.box_height_um, core=_mk(cfg, cfg.materials.core), substrate=_mk(cfg, cfg.materials.box),
+                  cladding=_mk(cfg, cfg.materials.cladding), cladding_height=cfg.stack.cladding_height_um,
                   snap=snap, snap_sides=sides,
                   sidewall_deg=float(getattr(cfg.cross_section, "sidewall_deg", 90.0) or 90.0),
                   profile=prof.record(), mode=str(getattr(cfg.cross_section, "pump_mode", "TE00")),
@@ -85,7 +85,7 @@ def nonlinear(ctx, H: float, W: float) -> Optional[dict]:
     if saved.get("inputs") == inputs:
         ov = saved["overlaps"]
     else:
-        clad = None if str(cfg.materials.cladding).lower() in {"air", "none", ""} else cfg.materials.cladding
+        clad = None if str(cfg.materials.cladding).lower() in {"air", "none", ""} else _mk(cfg, cfg.materials.cladding)
         ctx.ui.say("Nonlinear coefficient: one local mode solve of the pump mode"
                    + (" per snapping side" if snap and sides == 2 else "") + "...")
         ov = nl.overlaps(H, W, wl0=inputs["wl"], steps=inputs["steps"], box=inputs["box"],
@@ -266,3 +266,9 @@ def export(ctx) -> Optional[dict]:
     return dict(files=files, gamma_per_W_m=gamma, gamma_model=model,
                 gamma_core_only_per_W_m=g_core, gamma_models=data["gamma_models"],
                 gamma_shares=(vec or {}).get("shares"), dispersion=disp, coupling=regimes)
+
+
+def _mk(cfg, key):
+    """The solver key of a material: a crystal gets the design's orientation."""
+    from tarang.design.config import material_key
+    return material_key(cfg, key)

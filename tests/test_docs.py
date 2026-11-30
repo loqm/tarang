@@ -213,7 +213,8 @@ def test_every_material_is_documented():
     for key, rel in database.items():
         assert f"`{key}`" in sources, f"{key} missing from SOURCES.md"
         assert f"`{key}`" in readme, f"{key} missing from the README material table"
-        assert Path(rel).name in sources, f"{rel} missing from SOURCES.md"
+        for r in (rel.values() if isinstance(rel, dict) else [rel]):   # a crystal: o and e
+            assert Path(r).name in sources, f"{r} missing from SOURCES.md"
     csvs = list((ROOT / "tarang" / "media" / "data").glob("*.csv"))
     assert len(csvs) >= len(database), "no material CSVs found: wrong data folder?"
     for csv in csvs:

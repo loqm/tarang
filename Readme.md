@@ -489,7 +489,17 @@ is right.
 | `hfo2` | Amorphous HfO₂, e-beam (Franta 2015) | 0.30 – 5.99 |
 | `as2s3` | As₂S₃ glass, 25 °C (Rodney 1958) | 0.57 – 6.00 |
 | `ingap` | Ga₀.₅₁In₀.₄₉P on GaAs, MOVPE (Ferrini) | 0.70 – 6.00 |
+| `su8` | SU-8 3000 epoxy photoresist (Microchem datasheet) | 0.33 – 1.70 |
+| `linbo3` | LiNbO₃, congruent, 21 °C, n_o and n_e (Zelmon 1997) | 0.40 – 5.00 |
+| `aln` | AlN single crystal, n_o and n_e (Pastrňák 1966) | 0.30 – 5.00 |
+| `sic_4h` | 4H-SiC, n_o and n_e (Wang 2013) | 0.41 – 5.00 (n_e to 2.32) |
+| `sapphire` | Synthetic sapphire, 20 °C, n_o and n_e (Malitson 1972) | 0.30 – 5.00 |
 | `air` | n = 1 | any |
+
+The four crystals are uniaxial: give their orientation, `[stack] crystal_cut` in a design
+(`"z"`, the optic axis vertical, is what a ring needs), or `linbo3@z` / `linbo3@x/y` (x-cut,
+light along crystal y; straight waveguides only) as a key in the solvers. See the user guide,
+"Crystals".
 
 Choose a dataset whose range covers your whole simulation band; outside it the fit is an
 extrapolation and TARANG warns. Your own measured data (for example ellipsometry of your
