@@ -17,8 +17,10 @@ Physics
 
 Improvements over ``RidgeWaveguide.get_dispersion()``
 ------------------------------------------------------
-1. The TE00 (and TM00) mode is re-identified at EVERY wavelength, so TE/TM order
-   swaps cannot corrupt the second derivative.
+1. The TE00 (and TM00) mode is identified at the pump and followed across the band by
+   the solver's field-overlap tracking, so neither a TE/TM order swap nor a TM00-TE10
+   hybridisation whose TE fraction crosses 0.5 can corrupt the second derivative. The
+   record keeps how hybrid each pump mode is (``mix_TE0``, ``mix_TM0``).
 2. n_eff(lambda) is fitted with a 4th-order polynomial before differentiating.
 3. Guided modes are counted per polarization against the highest surrounding index.
 4. Mesh is user-set (>= 50 steps/lambda recommended; TARANG's default 20 is ~25 % off in D).
@@ -84,13 +86,32 @@ def shifted(med, n_shift: float, wl_ref: float = 1.55):
     eps(w) is scaled uniformly, which preserves the dispersion shape."""
     if not n_shift:
         return med
+    if isinstance(med, td.AnisotropicMedium):         # a crystal: shift every axis alike
+        return med.updated_copy(xx=shifted(med.xx, n_shift, wl_ref),
+                                yy=shifted(med.yy, n_shift, wl_ref),
+                                zz=shifted(med.zz, n_shift, wl_ref))
     n0 = n_of(med, wl_ref)
     k = ((n0 + n_shift) / n0) ** 2
     return med.updated_copy(eps_inf=med.eps_inf * k, poles=[(a, c * k) for (a, c) in med.poles])
 
 
 def n_of(med, wl_um: float) -> float:
-    return float(np.real(np.sqrt(med.eps_model(td.C_0 / wl_um))))
+    """Real index at wl_um; for a crystal (anisotropic medium) the largest of its axes, the
+    one that bounds every mode's n_eff (search target, guided-mode cutoffs)."""
+    f = td.C_0 / wl_um
+    if isinstance(med, td.AnisotropicMedium):
+        return float(max(np.real(np.sqrt(e)) for e in med.eps_diagonal(f)))
+    return float(np.real(np.sqrt(med.eps_model(f))))
+
+
+def require_straight_if_crystal(*keys, bent: bool) -> None:
+    """Refuse a bend or ring in an x- or y-cut crystal (see tarang.media.crystal)."""
+    from tarang.media import crystal
+    for k in keys:
+        if k is not None and not is_air(k):
+            level, msg = crystal.check(k, bent)
+            if level == "error":
+                raise ValueError(msg)
 
 
 def is_air(key) -> bool:
@@ -273,6 +294,44 @@ def _pair_modes(side_modes: list) -> list:
     return sorted(out, key=lambda t: -t[0])
 
 
+def pump_curves(neff: np.ndarray, te_frac: np.ndarray, fc: int) -> dict:
+    """n_eff(lambda) of TE00 and TM00 from one solve's table ``neff[f, m]`` and TE fractions
+    ``te_frac[f, m]``, with mode m the same mode at every frequency (the solver's field-overlap
+    tracking from the central frequency, ModeSortSpec track_freq="central").
+
+    TE00 is the highest-index mode with a TE fraction above 0.5 at the pump (frequency index
+    ``fc``); TM00 the highest of the others with a TE fraction below 1 - HYBRID_MIX (0.6), so
+    where TM00 and TE10 hybridise into two near-even mixtures it is the upper branch on both
+    snapping sides, not whichever falls just below 0.5 (for pure modes, TM below 0.4 and TE
+    above 0.6, this is the old pick). Each is then FOLLOWED by its index across the band. Picking the highest TE- or TM-like mode at every wavelength instead jumps
+    branches where TM00 hybridises with TE10 and the TE fraction crosses 0.5 inside the band:
+    x-cut LiNbO3 along z, 1.85 x 0.6 um, core index +0.01, gave a 0.008 step in n_eff and
+    beta2 = 1.3e5 fs^2/mm.
+
+    Also returns each pump mode's largest TE/TM mixture across the band, min(t, 1 - t): 0 for
+    a pure mode, 0.5 for an even mixture (see HYBRID_MIX)."""
+    nf, nm = neff.shape
+    te = [m for m in range(nm) if te_frac[fc, m] > 0.5]
+    m_te0 = max(te, key=lambda m: neff[fc, m]) if te else None
+    tm = [m for m in range(nm) if m != m_te0 and te_frac[fc, m] < 1.0 - HYBRID_MIX]
+    m_tm0 = max(tm, key=lambda m: neff[fc, m]) if tm else None
+
+    def curve(m):
+        return np.full(nf, np.nan) if m is None else np.asarray(neff[:, m], dtype=float)
+
+    def mix(m):
+        if m is None:
+            return None
+        return round(float(np.max(np.minimum(te_frac[:, m], 1.0 - te_frac[:, m]))), 3)
+    return dict(te0=curve(m_te0), tm0=curve(m_tm0), m_te0=m_te0, m_tm0=m_tm0,
+                mix_te0=mix(m_te0), mix_tm0=mix(m_tm0))
+
+
+#: a pump mode whose TE fraction comes within this of 0.5 somewhere in the band is hybrid
+#: (the same 0.4-0.6 window as ``_pol``)
+HYBRID_MIX = 0.4
+
+
 def _pol(tf: float) -> str:
     return "TE" if tf > 0.6 else ("TM" if tf < 0.4 else "hybrid")
 
@@ -345,12 +404,16 @@ def solve_point(height: float, width: float, *, wl0: float = 1.55, span: float =
                   record keeps it under ``profile`` (absent for a plain strip)
     """
     bent = bend_radius is not None
+    require_straight_if_crystal(core, substrate, cladding, bent=bent)
     if bent or si_handle:
         pml = max(pml, 12)
     lo, hi = wl0 - span / 2, wl0 + span / 2
     wls = np.linspace(lo, hi, npts)
     core_m = shifted(medium_for(core, lo, hi), n_shift, wl0)
     spec_kw = dict(num_modes=num_modes, target_neff=n_of(core_m, wl0))
+    # each mode index follows one mode across the band (Tidy3D's default, stated here because
+    # the pump-mode curves below rely on it)
+    spec_kw["sort_spec"] = td.ModeSortSpec(track_freq="central")
     if pml:
         spec_kw["num_pml"] = (pml, pml)
     if bent:
@@ -366,19 +429,11 @@ def solve_point(height: float, width: float, *, wl0: float = 1.55, span: float =
         plane = td.Box(center=(0, 0, sim.center[2]), size=(0, sim.size[1], sim.size[2]))
         data = ModeSolver(simulation=sim, plane=plane, freqs=td.C_0 / wls,
                           mode_spec=td.ModeSpec(**spec_kw)).solve()
-        te0, tm0 = [], []
-        for fi in range(npts):
-            te, tm = [], []
-            for m in range(num_modes):
-                n = float(np.real(data.n_eff.isel(f=fi, mode_index=m)))
-                (te if _te_frac(data, m, fi) > 0.5 else tm).append(n)
-            te0.append(max(te) if te else np.nan)
-            tm0.append(max(tm) if tm else np.nan)
-        m_te0 = max((m for m in range(num_modes) if _te_frac(data, m, fc) > 0.5),
-                    key=lambda m: float(np.real(data.n_eff.isel(f=fc, mode_index=m))))
-        tm_modes = [m for m in range(num_modes) if _te_frac(data, m, fc) <= 0.5]
-        m_tm0 = max(tm_modes, key=lambda m: float(np.real(data.n_eff.isel(f=fc, mode_index=m)))) \
-            if tm_modes else None
+        N = np.array([[float(np.real(data.n_eff.isel(f=fi, mode_index=m))) for m in range(num_modes)]
+                      for fi in range(npts)])
+        T = np.array([[_te_frac(data, m, fi) for m in range(num_modes)] for fi in range(npts)])
+        pc = pump_curves(N, T, fc)
+        te0, tm0, m_te0, m_tm0 = pc["te0"], pc["tm0"], pc["m_te0"], pc["m_tm0"]
         y = data.Ey.coords["y"].values
         z = data.Ey.coords["z"].values
 
@@ -405,7 +460,8 @@ def solve_point(height: float, width: float, *, wl0: float = 1.55, span: float =
                          _te_frac(data, m, fc), _family(data, m, fc)) for m in range(num_modes)),
                        key=lambda t: -t[0])
         return dict(te0=np.array(te0), tm0=np.array(tm0), te_nums=mode_numbers(m_te0),
-                    tm_nums=mode_numbers(m_tm0), modes=modes)
+                    tm_nums=mode_numbers(m_tm0), modes=modes,
+                    mix_te0=pc["mix_te0"], mix_tm0=pc["mix_tm0"])
 
     sides = [once(o) for o in snap_offsets(snap, snap_sides)]
 
@@ -466,6 +522,11 @@ def solve_point(height: float, width: float, *, wl0: float = 1.55, span: float =
         D_TE0=round(D_te, 2), beta2_TE0=round(b2_te, 2), ng_TE0=round(ng_te, 4),
         D_TM0=round(D_tm, 2), beta2_TM0=round(b2_tm, 2), ng_TM0=round(ng_tm, 4),
         fit_resid_TE0=res_te, fit_resid_TM0=res_tm,
+        # the pump modes' largest polarisation mixture across the band (0 pure, 0.5 an even
+        # TE/TM mixture): above HYBRID_MIX the mode is hybrid and its dispersion follows one
+        # branch of an anticrossing, sensitive to small changes of the geometry
+        mix_TE0=max((s["mix_te0"] for s in sides if s["mix_te0"] is not None), default=None),
+        mix_TM0=max((s["mix_tm0"] for s in sides if s["mix_tm0"] is not None), default=None),
         neff_TE=[d["neff"] for d in te_like], neff_TM=[d["neff"] for d in tm_like],
         hybrid_TE=[d["pol"] == "hybrid" for d in te_like],
         hybrid_TM=[d["pol"] == "hybrid" for d in tm_like],

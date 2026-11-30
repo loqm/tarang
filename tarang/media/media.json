@@ -13,5 +13,10 @@
     "al2o3_ald": "data/RodriguezdeMarcos_Al2O3_PEALD.csv",
     "hfo2": "data/Franta_HfO2_film.csv",
     "as2s3": "data/Rodney_As2S3_glass.csv",
-    "ingap": "data/Ferrini_Ga0.51In0.49P.csv"
+    "ingap": "data/Ferrini_Ga0.51In0.49P.csv",
+    "su8": "data/Microchem_SU-8_3000.csv",
+    "linbo3": {"o": "data/Zelmon_LiNbO3_o.csv", "e": "data/Zelmon_LiNbO3_e.csv"},
+    "aln": {"o": "data/Pastrnak_AlN_o.csv", "e": "data/Pastrnak_AlN_e.csv"},
+    "sic_4h": {"o": "data/Wang_4H-SiC_o.csv", "e": "data/Wang_4H-SiC_e.csv"},
+    "sapphire": {"o": "data/Malitson_sapphire_o.csv", "e": "data/Malitson_sapphire_e.csv"}
 }

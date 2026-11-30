@@ -17,6 +17,7 @@ A material given as your own CSV file has no entry here; its properties come fro
 settings only.
 
 Exposes: info(), known(), two_photon_edge_um(), table_index(), H_EV_UM, N2_CONVENTIONS.
+A crystal (LiNbO3, AlN, 4H-SiC, sapphire) has two index tables; see tarang.media.crystal.
 """
 from __future__ import annotations
 
@@ -55,6 +56,7 @@ class MaterialInfo:
     n2_convention: str = ""
     n2_convention_basis: str = ""
     n2_calibration: Optional[dict] = None
+    anisotropy: str = ""          # "uniaxial" for a crystal (two index tables, o and e)
 
 
 @lru_cache(maxsize=1)
@@ -80,7 +82,7 @@ def known() -> list[str]:
 def info(key) -> Optional[MaterialInfo]:
     """The registry entry of a material key ('air' included); None for a CSV path or a key
     without an entry."""
-    k = str(key or "").strip().lower()
+    k = str(key or "").strip().lower().split("@", 1)[0]       # a crystal's orientation aside
     if k in {"none", ""} or k.endswith(".csv"):
         return None
     e = _registry().get(k)
@@ -94,7 +96,8 @@ def info(key) -> Optional[MaterialInfo]:
                         transparent_source=e["transparent_source"], family=e["family"],
                         n2_convention=e["n2_convention"],
                         n2_convention_basis=e["n2_convention_basis"],
-                        n2_calibration=e["n2_calibration"])
+                        n2_calibration=e["n2_calibration"],
+                        anisotropy=e.get("anisotropy", ""))
 
 
 def two_photon_edge_um(band_gap_ev: float) -> float:
@@ -103,16 +106,17 @@ def two_photon_edge_um(band_gap_ev: float) -> float:
     return 2 * H_EV_UM / float(band_gap_ev)
 
 
-def table_index(key, wl_um: float) -> Optional[float]:
+def table_index(key, wl_um: float, axis: Optional[str] = None) -> Optional[float]:
     """Real index of a material at wl_um straight from its table (linear interpolation, no
-    fit): for quick estimates such as default ranges. None for air-like or unreadable keys."""
+    fit): for quick estimates such as default ranges. None for air-like or unreadable keys.
+    A crystal has two tables: ``axis`` 'o' (the default) or 'e'."""
     import numpy as np
     k = str(key or "").strip()
     if k.lower() in {"air", "none", ""}:
         return 1.0
     try:
         from tarang.media.medium_helper import _material_path
-        data = np.genfromtxt(_material_path(k), delimiter=",", names=True)
+        data = np.genfromtxt(_material_path(k, axis), delimiter=",", names=True)
         wl = np.asarray(data[data.dtype.names[0]], dtype=float)
         n = np.asarray(data["n"], dtype=float)
         order = np.argsort(wl)

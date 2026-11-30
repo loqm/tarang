@@ -28,8 +28,8 @@ def _solver(ctx, H, W, wl, *, margin_y=2.0, bend_radius=None, num_modes=4, pml=0
     from tarang.waveguide.dispersion_mapping import core as dm
     cfg = ctx.cfg
     sim = dm.build_sim(H, W, wl0=wl, steps=cfg.cross_section.decision_steps,
-                       box=cfg.stack.box_height_um, core=cfg.materials.core,
-                       substrate=cfg.materials.box, cladding=cfg.materials.cladding,
+                       box=cfg.stack.box_height_um, core=_mk(cfg, cfg.materials.core),
+                       substrate=_mk(cfg, cfg.materials.box), cladding=_mk(cfg, cfg.materials.cladding),
                        cladding_height=cfg.stack.cladding_height_um, band=ctx.band,
                        margin_y=margin_y, sidewall_deg=sidewall_deg, sidewall_ref=sidewall_ref,
                        profile=profile_of(cfg))
@@ -246,3 +246,9 @@ def theta_per_pass(kappa_per_um: float, radius_um: float, gamma_per_um: float) -
     length decays as kappa0 exp(-gamma (g - g0)) and the gap grows as x^2 / (2 R):
     integral of kappa over x = kappa0 sqrt(2 pi R / gamma)."""
     return kappa_per_um * math.sqrt(2 * math.pi * radius_um / gamma_per_um)
+
+
+def _mk(cfg, key):
+    """The solver key of a material: a crystal gets the design's orientation."""
+    from tarang.design.config import material_key
+    return material_key(cfg, key)

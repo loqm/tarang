@@ -71,9 +71,13 @@ def _media_database():
     return MEDIA_DB
 
 
-def _material_path(medium_key):
+def _material_path(medium_key, axis=None):
     """Resolve a material CSV: a key in the registry, or a path to your own CSV file.
     Report unknown materials before attempting any file reads or fitting.
+
+    A uniaxial crystal (its registry entry is {"o": ..., "e": ...}) has one table per axis:
+    ``axis`` 'o' or 'e' picks it; without ``axis`` its ordinary table is returned. An
+    oriented key (``linbo3@z``) resolves like its crystal.
     """
     if str(medium_key).lower().endswith(".csv"):
         path = Path(medium_key).expanduser().resolve()
@@ -81,11 +85,25 @@ def _material_path(medium_key):
             raise FileNotFoundError(f"Material file {path} does not exist.")
         return path
     database = _media_database()
-    key = medium_key.lower()
+    key = str(medium_key).split("@", 1)[0].strip().lower()
     if key not in database:
         raise ValueError(f"Material {medium_key!r} not found in {MEDIUM_FILE_PATH}.")
-    path = Path(database[key])
+    entry = database[key]
+    if isinstance(entry, dict):
+        entry = entry[axis or "o"]
+    elif axis not in (None, "o"):
+        raise ValueError(f"Material {medium_key!r} is isotropic: it has no {axis!r} table.")
+    path = Path(entry)
     return path if path.is_absolute() else MEDIUM_FILE_PATH.parent / path
+
+
+def index_of(medium, freq) -> float:
+    """Real refractive index of a medium at freq (Hz). For an anisotropic medium (a crystal)
+    the largest of its diagonal axes: the bound for every mode's n_eff, and the index a mesh
+    must resolve. Isotropic media: sqrt(Re eps) as before."""
+    if isinstance(medium, td.AnisotropicMedium):
+        return float(max(np.real(np.sqrt(e)) for e in medium.eps_diagonal(freq)))
+    return float(np.real(np.sqrt(medium.eps_model(freq))))
 
 
 # ---- Utility Functions ---- #
@@ -185,6 +203,20 @@ def get_medium(
             " Bypassing file system for air. Returning dispersionless vacuum medium (n=1.0)..."
         )
         return td.Medium(permittivity=1.0)
+
+    from tarang.media import crystal
+    if crystal.is_crystal(medium_key):
+        # a uniaxial crystal: each axis's table fitted like any other material, assembled
+        # into a diagonal anisotropic medium in the simulation frame (see tarang.media.crystal)
+        name, cut, prop = crystal.split(medium_key)          # refuses a missing orientation
+        axes = crystal.sim_axes(cut, prop)
+        part = {a: get_medium(str(_material_path(name, a)), wl_range=wl_range,
+                              tolerance=tolerance, max_num_poles=max_num_poles,
+                              force_zero_k=force_zero_k, use_cache=use_cache,
+                              try_reformat=try_reformat)
+                for a in sorted(set(axes))}
+        return td.AnisotropicMedium(xx=part[axes[0]], yy=part[axes[1]], zz=part[axes[2]],
+                                    name=str(medium_key).lower().replace("@", "_").replace("/", "_"))
 
     csv_path = _material_path(medium_key)
 
@@ -475,6 +507,12 @@ def get_medium_dispersion(
     graph for it.
     """
     medium_key = str(medium_key)
+    from tarang.media import crystal
+    if crystal.is_crystal(medium_key):
+        name = crystal.base(medium_key)
+        raise ValueError(
+            f"{name} is a uniaxial crystal with two tables; plot each axis by its file: "
+            f"{_material_path(name, 'o').name} (o) and {_material_path(name, 'e').name} (e)")
     if isinstance(
         output_path,
         str,

@@ -93,10 +93,11 @@ def test_material_files_are_package_data():
     assert "media.json" in patterns
     media = ROOT / "tarang" / "media"
     database = json.loads((media / "media.json").read_text(encoding="utf-8"))
-    for key, rel in database.items():
-        assert not Path(rel).is_absolute(), key
-        assert (media / rel).is_file(), f"{key}: {rel} missing"
-        assert any(fnmatch.fnmatch(rel, pat) for pat in patterns), f"{key}: {rel} not packaged"
+    for key, entry in database.items():
+        for rel in (entry.values() if isinstance(entry, dict) else [entry]):   # crystal: o, e
+            assert not Path(rel).is_absolute(), key
+            assert (media / rel).is_file(), f"{key}: {rel} missing"
+            assert any(fnmatch.fnmatch(rel, pat) for pat in patterns), f"{key}: {rel} not packaged"
 
 
 # ---- dependencies --------------------------------------------------------------- #

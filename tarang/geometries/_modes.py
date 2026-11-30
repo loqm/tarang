@@ -17,11 +17,12 @@ from __future__ import annotations
 
 import numpy as np
 import tidy3d as td
+from tarang.media.medium_helper import index_of
 
 
 def core_target_neff(core_medium: td.AbstractMedium, freq0: float) -> float:
     """Real refractive index of the core at ``freq0`` (Hz), for ModeSpec.target_neff."""
-    n = float(np.real(np.sqrt(complex(core_medium.eps_model(freq0)))))
+    n = index_of(core_medium, freq0)
     if not np.isfinite(n) or n <= 1.0:
         raise ValueError(
             f"Core medium gives a non-physical index n = {n} at "

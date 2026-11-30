@@ -56,7 +56,7 @@ HERE = Path(__file__).resolve().parent
 C = 299792458.0
 DH = 0.010                                       # film thickness spread for the band (um)
 DN = 0.010                                       # core index spread for the band
-RULES = dict(d2_rel=0.20, fsr_rel=0.05, mode_rel=0.10, dw_rel=0.05)
+RULES = dict(d2_rel=0.20, fsr_rel=0.05, mode_rel=0.10, dw_rel=0.05, gvd_rel=0.20)
 DW_POINTS = 60                                   # wavelengths for a dispersive-wave row
 
 
@@ -99,9 +99,16 @@ def options_of(row: dict) -> list[dict]:
 def setup(row: dict, opt: dict) -> dict:
     """The row's cross-section with one option applied."""
     r = dict(row, **opt)
-    return dict(core=r.get("core") or "si3n4", box=r.get("box") or "sio2",
+    from tarang.media import crystal
+    cut = (r.get("crystal_cut") or "").strip() or None
+    prop = (r.get("propagation") or "").strip() or None
+
+    def key(k):                       # a crystal gets the row's orientation ('aln' -> 'aln@z')
+        return crystal.oriented(k, cut, prop) if crystal.is_crystal(k) else k
+    return dict(core=key(r.get("core") or "si3n4"), box=key(r.get("box") or "sio2"),
+                sidewall_deg=_f(r, "sidewall_deg", 90.0),
                 box_um=_f(r, "box_um", 4.0), W=_f(r, "width_um"), H=_f(r, "height_um"),
-                cladding=(r.get("cladding") or "air").strip(),
+                cladding=key((r.get("cladding") or "air").strip()),
                 cladding_um=_f(r, "cladding_um", 2.0),
                 damascene=str(r.get("damascene") or "").strip().lower() in {"1", "true", "yes"},
                 slab_um=_f(r, "slab_um", 0.0), mode=(r.get("mode") or "TE00").upper(),
@@ -121,11 +128,24 @@ def _solve(s: dict, steps: int, H=None, n_shift=0.0, W=None) -> dict:
                             steps=steps, core=s["core"], substrate=s["box"], box=s["box_um"],
                             cladding=None if air else s["cladding"],
                             cladding_height=s["cladding_um"], snap=True, n_shift=n_shift,
-                            bend_radius=s["R"], profile=_profile(s))
+                            bend_radius=s["R"], profile=_profile(s),
+                            sidewall_deg=s["sidewall_deg"], sidewall_ref="top")
 
 
 def _pol(s):
     return "TE0" if s["mode"].startswith("TE") else "TM0"
+
+
+def _hybrid(mixes) -> dict:
+    """The pump mode's largest TE/TM mixture over the nominal solve and the band's solves
+    (0 pure, 0.5 even). Above core.HYBRID_MIX the mode is hybrid (e.g. TM00 with TE10 near an
+    anticrossing): its dispersion then changes quickly with the geometry, and the comparison
+    says so."""
+    from tarang.waveguide.dispersion_mapping.core import HYBRID_MIX
+    m = [x for x in mixes if x is not None]
+    if not m:
+        return {}
+    return dict(pump_mix=max(m), hybrid=bool(max(m) > HYBRID_MIX))
 
 
 # ---- one comparison per kind --------------------------------------------------------------- #
@@ -134,7 +154,7 @@ def cmp_d2(row, s, steps):
     ref = _f(row, "d2_2pi_MHz")
     nom = _solve(s, steps)
     d2 = d2_2pi_MHz(nom[f"beta2_{P}"], nom[f"ng_{P}"], s["fsr"])
-    band = [d2]
+    band, mixes = [d2], [nom.get(f"mix_{P}")]
     which = (row.get("band") or "full").strip()
     spreads = {"full": (dict(H=s["H"] - DH), dict(H=s["H"] + DH), dict(n_shift=-DN),
                         dict(n_shift=DN)),
@@ -142,10 +162,11 @@ def cmp_d2(row, s, steps):
     for kw in spreads:
         r = _solve(s, steps, **kw)
         band.append(d2_2pi_MHz(r[f"beta2_{P}"], r[f"ng_{P}"], s["fsr"]))
+        mixes.append(r.get(f"mix_{P}"))
     lo, hi = min(band), max(band)
     out = dict(quantity="D2/2pi (MHz)", paper=ref, tarang=round(d2, 4),
                band=[round(lo, 4), round(hi, 4)], ng=round(nom[f"ng_{P}"], 4),
-               difference_percent=round(100 * (d2 - ref) / abs(ref), 1))
+               difference_percent=round(100 * (d2 - ref) / abs(ref), 1), **_hybrid(mixes))
     ok = (d2 > 0) == (ref > 0) and (abs(d2 - ref) <= RULES["d2_rel"] * abs(ref) or lo <= ref <= hi)
     if _f(row, "ng_paper"):                  # the paper's n_g, when it gives one: shown beside
         ngp = _f(row, "ng_paper")
@@ -157,6 +178,31 @@ def cmp_d2(row, s, steps):
         ok = ok and abs(f - s["fsr"]) <= RULES["fsr_rel"] * s["fsr"]
     out["ok"] = bool(ok)
     return out
+
+
+def cmp_gvd(row, s, steps):
+    """Group-velocity dispersion beta2 (fs²/mm = ps²/km) of a straight waveguide at the pump:
+    agrees within 20 % or within the paper's stated scatter (``gvd_err``), whichever is larger."""
+    P = _pol(s)
+    ref, err = _f(row, "gvd_fs2_mm"), _f(row, "gvd_err", 0.0)
+    nom = _solve(s, steps)
+    g = float(nom[f"beta2_{P}"])
+    band, mixes = [g], [nom.get(f"mix_{P}")]
+    which = (row.get("band") or "full").strip()
+    spreads = {"full": (dict(H=s["H"] - DH), dict(H=s["H"] + DH), dict(n_shift=-DN),
+                        dict(n_shift=DN)),
+               "film": (dict(H=s["H"] - DH), dict(H=s["H"] + DH)), "none": ()}[which]
+    for kw in spreads:
+        r = _solve(s, steps, **kw)
+        band.append(float(r[f"beta2_{P}"]))
+        mixes.append(r.get(f"mix_{P}"))
+    lo, hi = min(band), max(band)
+    allowed = max(RULES["gvd_rel"] * abs(ref), err)
+    ok = abs(g - ref) <= allowed or lo <= ref <= hi
+    return dict(quantity="GVD beta2 (fs^2/mm)", paper=ref, paper_error=err, tarang=round(g, 1),
+                band=[round(lo, 1), round(hi, 1)], ng=round(nom[f"ng_{P}"], 4),
+                difference_percent=round(100 * (g - ref) / abs(ref), 1), **_hybrid(mixes),
+                ok=bool(ok))
 
 
 def cmp_sign(row, s, steps):
@@ -262,7 +308,8 @@ def cmp_dw(row, s, steps):
 
 
 KINDS = {"d2": cmp_d2, "measured": cmp_d2, "simulated": cmp_d2, "sign": cmp_sign,
-         "window": cmp_window, "mode": cmp_mode, "gamma": cmp_gamma, "dw": cmp_dw}
+         "window": cmp_window, "mode": cmp_mode, "gamma": cmp_gamma, "dw": cmp_dw,
+         "gvd": cmp_gvd}
 
 
 def compare_row(row: dict, steps: int | None = None) -> dict:
@@ -294,6 +341,12 @@ def compare_row(row: dict, steps: int | None = None) -> dict:
 
 
 # ---- outputs ------------------------------------------------------------------------------ #
+def _hybrid_note(r: dict) -> str:
+    if not r.get("hybrid"):
+        return ""
+    return f"; pump mode hybrid (TE/TM mixture up to {r['pump_mix']:.2f})"
+
+
 def _fmt_result(r: dict) -> str:
     q = r.get("quantity", "")
     if q.startswith("D2"):
@@ -302,7 +355,7 @@ def _fmt_result(r: dict) -> str:
             s += f"; FSR {r['fsr_tarang_GHz']:.1f} GHz ({r['fsr_difference_percent']:+.1f} %)"
         if "ng_paper" in r:
             s += f"; n_g {r['ng']:.3f} ({r['ng_difference_percent']:+.1f} %)"
-        return s
+        return s + _hybrid_note(r)
     if q.startswith("n_g"):
         bits = []
         if "ng_tarang" in r:
@@ -320,6 +373,9 @@ def _fmt_result(r: dict) -> str:
         return f"D = {min(r['tarang']):.0f}-{max(r['tarang']):.0f} ps/(nm·km)"
     if q.startswith("dispersive"):
         return ", ".join(f"{g}" for _, g in r["matched"]) + f" THz; FSR {r['fsr_tarang_GHz']} GHz"
+    if q.startswith("GVD"):
+        return (f"{r['tarang']:.0f} fs²/mm ({r['difference_percent']:+.0f} %; band "
+                f"{r['band'][0]:.0f}-{r['band'][1]:.0f})" + _hybrid_note(r))
     return str(r.get("tarang"))
 
 
@@ -340,6 +396,8 @@ def _fmt_paper(row: dict, r: dict) -> str:
         return "anomalous across the widths"
     if q.startswith("dispersive"):
         return ", ".join(f"{w:g}" for w in r["paper"]) + " THz"
+    if q.startswith("GVD"):
+        return f"{r['paper']:g} ± {r['paper_error']:g} fs²/mm"
     return str(r.get("paper"))
 
 

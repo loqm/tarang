@@ -394,10 +394,15 @@ def test_papers_table_is_complete():
     assert len(ids) == len(rows) and {"liu2018_A_TE", "liu2018_A_TM", "liu2018_B_TE",
                                       "liu2021_TE", "karpov2018_TE", "karpov2018_TM",
                                       "moille2024_TM"} <= ids
+    from tarang.media import crystal, materials
     for r in rows:
         assert r["kind"] in lit.KINDS and r["mode"] in ("TE00", "TM00")
-        assert r["cladding"] in ("air", "sio2")
+        assert r["cladding"] == "air" or r["cladding"] in materials.known()
         assert float(r["pump_nm"]) > 0 and r["source"]
+        if any(crystal.is_crystal(r[k]) for k in ("core", "box", "cladding")):
+            assert r["crystal_cut"] in crystal.CUTS, r["id"]        # a crystal: its cut
+        if r["kind"] == "gvd":
+            assert float(r["gvd_fs2_mm"]) and float(r["width_um"]) > 0
         if r["kind"] == "window":
             assert float(r["window_lo_um"]) < float(r["window_hi_um"])
         elif r["kind"] in ("d2", "sign"):

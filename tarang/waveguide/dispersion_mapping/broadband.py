@@ -11,7 +11,8 @@ behaves over the WHOLE band, e.g. 1200-2000 nm.
 
 Physics
 -------
-One mode solve over many wavelengths; TE00 (or TM00, --pump-mode) re-identified at every wavelength; n_eff(lambda)
+One mode solve over many wavelengths; TE00 (or TM00, --pump-mode) identified at the pump and followed
+across the band (follow_pump); n_eff(lambda)
 fitted with a smooth polynomial, then
     n_g(lambda) = n_eff - lambda dn/dlambda
     D(lambda)   = -(lambda/c) d2n/dlambda2
@@ -79,6 +80,70 @@ def _aeff(data, m: int, fi: int):
 
 CHUNK = 6     # wavelengths per mode solve: the solver holds every wavelength's fields at once
 CORE_SHARE = 0.5   # a candidate keeps at least this fraction of the best core share (see _pick)
+HYBRID_MIX = 0.4   # as core.HYBRID_MIX (this module imports core, and Tidy3D, only when solving)
+TF_WEIGHT = 0.05   # n_eff-equivalent cost of a unit change of TE fraction (see follow_pump)
+
+
+def _fundamental(modes, te: bool):
+    """The pump polarisation's fundamental among one wavelength's modes [(n_eff, te_frac,
+    core_share, aeff)]: the right polarisation (TE: TE fraction above 0.5; TM: any mode but
+    TE00 below 1 - HYBRID_MIX), at least CORE_SHARE of the largest core share, then the
+    highest n_eff (None if there is no such mode)."""
+    if te:
+        cand = [c for c in modes if c[1] > 0.5]
+    else:          # as core.pump_curves: TM00 may be the upper branch of a TM00-TE10 mixture
+        te0 = _fundamental(modes, True)
+        cand = [c for c in modes if c is not te0 and c[1] < 1.0 - HYBRID_MIX]
+    known = [c[2] for c in cand if c[2] is not None]
+    if known:
+        top = max(known)
+        cand = [c for c in cand if c[2] is None or c[2] >= CORE_SHARE * top]
+    return max(cand, key=lambda c: c[0]) if cand else None
+
+
+def follow_pump(table: list, i0: int, te: bool) -> list:
+    """The pump mode at every wavelength from ``table[i]``, wavelength i's modes [(n_eff,
+    te_frac, core_share, aeff)]: the fundamental of the pump polarisation at the pump
+    (wavelength index ``i0``), then FOLLOWED outwards one wavelength at a time, taking the
+    mode closest to where the curve is heading: |n_eff - n_pred| + TF_WEIGHT |te_frac -
+    te_frac_prev|, with n_pred the straight-line continuation of the last two points (on the
+    first step, the pump's n_eff moved by the median shift of all modes, rank by rank).
+
+    Picking the highest TE- or TM-like mode at each wavelength instead jumps branches where
+    the pump mode hybridises (TM00 with TE10) and its TE fraction crosses 0.5 inside the band,
+    a step in n_eff that the dispersion turns into a spike. A real crossing of two pure modes
+    (TE00 and TM00, which do not couple) keeps the pump polarisation, because the TE fraction
+    term separates them; through a hybridisation the mode is followed along its branch, as
+    the ring's resonances are. Modes of a slab or the cladding (below CORE_SHARE of the best
+    core share) are never followed."""
+    n = len(table)
+    pick = [None] * n
+    pick[i0] = _fundamental(table[i0], te)
+    if pick[i0] is None:                         # no such mode at the pump: wavelength by wavelength
+        return [_fundamental(row, te) for row in table]
+    for step in (1, -1):
+        prev = [pick[i0]]
+        i = i0 + step
+        while 0 <= i < n:
+            modes = table[i]
+            known = [c[2] for c in modes if c[2] is not None]
+            if known:
+                top = max(known)
+                modes = [c for c in modes if c[2] is None or c[2] >= CORE_SHARE * top]
+            if not modes:
+                break                            # nothing to follow beyond here
+            last = prev[-1]
+            if len(prev) > 1:
+                n_pred = 2 * last[0] - prev[-2][0]
+            else:                                # first step: how the whole set of modes moves
+                here = sorted(c[0] for c in table[i])
+                there = sorted(c[0] for c in table[i - step])
+                k = min(len(here), len(there))
+                n_pred = last[0] + float(np.median(np.subtract(here[-k:], there[-k:]))) if k else last[0]
+            pick[i] = min(modes, key=lambda c: abs(c[0] - n_pred) + TF_WEIGHT * abs(c[1] - last[1]))
+            prev.append(pick[i])
+            i += step
+    return pick
 
 
 def _core_share(data, m: int, fi: int, H: float, W: float):
@@ -98,12 +163,11 @@ def _core_share(data, m: int, fi: int, H: float, W: float):
 
 def solve_profile(H, W, wl_min, wl_max, nwl, steps, bend_radius, num_modes=10, mat=None,
                   pump=None, mode="TE00", chunk=CHUNK):
-    """n_eff(λ) of the fundamental mode of polarisation ``mode`` (TE00: the highest-index
-    mostly-TE mode at each wavelength; TM00: the highest-index mostly-TM one), with its
-    effective area.
+    """n_eff(λ) of the fundamental mode of polarisation ``mode`` (TE00 or TM00), with its
+    effective area: identified at the pump and followed across the band (see follow_pump).
 
-    Which mode is the fundamental: among the modes of the right polarisation, those that
-    keep at least ``CORE_SHARE`` of the largest core share, then the highest n_eff. A mode of
+    Which mode is the fundamental at the pump: among the modes of the right polarisation,
+    those that keep at least ``CORE_SHARE`` of the largest core share, then the highest n_eff. A mode of
     a slab across the chip (a rib or pedestal) or of the cladding can have a higher n_eff
     than the ring's own mode in a bent solve (its index is referred to the radius R, so
     light at a larger radius looks faster-turning), but it carries little power in the core.
@@ -120,6 +184,8 @@ def solve_profile(H, W, wl_min, wl_max, nwl, steps, bend_radius, num_modes=10, m
     pump = pump or default_pump(wl_min, wl_max)
     sides = int(mat.pop("snap_sides", SNAP_SIDES))
     snap = bool(mat.get("snap", False))
+    sc.require_straight_if_crystal(mat.get("core", sc.DEFAULT_CORE), mat.get("substrate"),
+                                   mat.get("cladding"), bent=bool(bend_radius))
     core_m = sc.medium_for(mat.get("core", sc.DEFAULT_CORE), wl_min, wl_max)
     sub_m = sc.medium_for(mat.get("substrate", sc.DEFAULT_SUBSTRATE), wl_min, wl_max)
     top_key = mat.get("cladding")
@@ -129,38 +195,25 @@ def solve_profile(H, W, wl_min, wl_max, nwl, steps, bend_radius, num_modes=10, m
     if bend_radius:
         kw.update(bend_radius=float(bend_radius), bend_axis=1, num_pml=(12, 12))
 
+    i0 = int(np.argmin(np.abs(wls - pump)))
+
     def once(offset):
         sim = sc.build_sim(H, W, wl0=(wl_min + wl_max) / 2, steps=steps,
                            margin_y=(3.0 if bend_radius else 2.0), band=(wl_min, wl_max),
                            snap_offset=offset, **mat)
         plane = td.Box(center=(0, 0, sim.center[2]), size=(0, sim.size[1], sim.size[2]))
-        neff, tefrac, aeff, share = [], [], [], []
+        table = []                    # every wavelength's modes: (n_eff, te_frac, core share, A_eff)
         step = max(1, int(chunk or nwl))
         for a in range(0, nwl, step):
             data = ModeSolver(simulation=sim, plane=plane, freqs=td.C_0 / wls[a:a + step],
                               mode_spec=td.ModeSpec(**kw)).solve()
-            _pick(data, len(wls[a:a + step]), neff, tefrac, aeff, share)
+            for fi in range(len(wls[a:a + step])):
+                table.append([(float(np.real(data.n_eff.isel(f=fi, mode_index=m))),
+                               sc._te_frac(data, m, fi), _core_share(data, m, fi, H, W),
+                               _aeff(data, m, fi)) for m in range(num_modes)])
             del data
-        return neff, tefrac, aeff, share
-
-    def _pick(data, nf, neff, tefrac, aeff, share):
-        for fi in range(nf):
-            cand = []
-            for m in range(num_modes):
-                tf = sc._te_frac(data, m, fi)
-                if (tf > 0.5) == te:
-                    cand.append((float(np.real(data.n_eff.isel(f=fi, mode_index=m))), tf, m,
-                                 _core_share(data, m, fi, H, W)))
-            known = [c[3] for c in cand if c[3] is not None]
-            if known:
-                top = max(known)
-                cand = [c for c in cand if c[3] is None or c[3] >= CORE_SHARE * top]
-            best = max(cand, key=lambda c: c[0]) if cand else None
-            if best is None:
-                neff.append(None); tefrac.append(None); aeff.append(None); share.append(None)
-                continue
-            neff.append(best[0]); tefrac.append(best[1]); share.append(best[3])
-            aeff.append(_aeff(data, best[2], fi))
+        pick = follow_pump(table, i0, te)
+        return tuple([None if c is None else c[k] for c in pick] for k in (0, 1, 3, 2))
 
     # two-sided snapping: the mean of the lines just inside and just outside the core's
     # faces, wavelength by wavelength (see snapping.snap_offsets)

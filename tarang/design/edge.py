@@ -147,8 +147,8 @@ def facet_mode(ctx, width: float, wl: Optional[float] = None, steps: Optional[in
     H = ctx.results("cross_section")["height_um"]
     handle = with_handle and str(cfg.materials.handle).lower() != "none"
     sim = dm.build_sim(H, width, wl0=wl, steps=int(steps or cfg.cross_section.map_steps),
-                       box=cfg.stack.box_height_um, core=cfg.materials.core,
-                       substrate=cfg.materials.box, cladding=cfg.materials.cladding,
+                       box=cfg.stack.box_height_um, core=_mk(cfg, cfg.materials.core),
+                       substrate=_mk(cfg, cfg.materials.box), cladding=_mk(cfg, cfg.materials.cladding),
                        cladding_height=cfg.stack.cladding_height_um, band=ctx.band,
                        margin_y=3.0, si_handle=handle, profile=profile_of(cfg))
     n_slab = slab_index_te(ctx.n(cfg.materials.core), ctx.n(cfg.materials.box),
@@ -880,3 +880,9 @@ def draw_3d(ctx, r, w_facet, mfd):
     ex.legend(fontsize=7.5)
     fig.suptitle(f"Edge coupler in 3D FDTD: {r['eta'] * 100:.1f} % per facet at the best position")
     return visuals._save(fig, ctx.path("figures", "12c_edge_3d.png"))
+
+
+def _mk(cfg, key):
+    """The solver key of a material: a crystal gets the design's orientation."""
+    from tarang.design.config import material_key
+    return material_key(cfg, key)

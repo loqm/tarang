@@ -12,6 +12,11 @@ python validation/literature/compare.py --only zhang2026_d2,chang2020_d2
 python validation/literature/compare.py --table            # table and figure from saved results
 ```
 
+Crystal rows give the cut (`crystal_cut`: `z` for the optic axis vertical, `x` or `y`) and,
+for an x- or y-cut, the axis the light travels along (`propagation`, an option when the
+paper does not state it); the solver then uses the crystal's ordinary and extraordinary
+indices for that orientation (see the user guide, "Crystals").
+
 Results go to `validation/literature/results/` (not committed): `literature_comparison.json`
 and `.csv`, `literature_table.md` (the table below) and `literature_parity.png`.
 
@@ -35,6 +40,11 @@ and the core power share of the mode at each wavelength, so a mode jump can be s
 - **Uncertainty.** D₂ carries TARANG's band from the film ±10 nm and the core index ±0.01
   (`band`: the slow bent-ring rows use the film only, or none). The band is shown; nothing
   is tuned.
+- **Hybrid pump modes.** Where the pump mode is a TM00–TE10 mixture (its TE fraction
+  comes within 0.4–0.6 somewhere in the band, in the nominal solve or one of the band's),
+  the result says "pump mode hybrid". That row sits near an anticrossing, where the
+  dispersion changes quickly with the geometry. TARANG follows the upper branch across the
+  band and does not jump between branches.
 - **Rules, fixed before running:**
 
   | Quantity | Agrees when |
@@ -45,6 +55,7 @@ and the core power share of the mode at each wavelength, so a mode jump can be s
   | γ | inside the paper's error bar, in the n₂'s area convention |
   | sign of D over widths | D > 0 at five widths across the range |
   | dispersive waves | within 5 %, with the FSR within 5 % |
+  | GVD β₂ of a straight waveguide | within 20 % or the paper's stated scatter, whichever is larger, or inside TARANG's band |
 
 ## Results
 

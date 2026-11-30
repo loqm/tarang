@@ -11,13 +11,13 @@ from __future__ import annotations
 from tarang._compat import renamed_params
 from typing import Optional, Tuple
 
-import numpy as np
 import tidy3d as td
 
 from tarang.geometries._modes import core_target_neff
 
 from tarang.edge_coupler import EdgeCoupler
 from tarang.media.medium_helper import get_medium
+from tarang.media.medium_helper import index_of
 
 
 def _estimate_run_time(
@@ -154,8 +154,7 @@ def get_passive_simulation(
 
     # Mesh Override Region around core
     freq0 = td.C_0 / wavelength_um
-    eps_core = core_medium.eps_model(freq0)
-    n_core = float(np.real(np.sqrt(eps_core)))
+    n_core = index_of(core_medium, freq0)
     fine_dl = wavelength_um / (n_core * fine_steps_per_wvl)
 
     buffer_y = 0.5
@@ -323,8 +322,7 @@ def get_active_simulation(
         structures.append(top_cladding_layer)
 
     # Mesh Override Region around core
-    eps_core = core_medium.eps_model(freq0)
-    n_core = float(np.real(np.sqrt(eps_core)))
+    n_core = index_of(core_medium, freq0)
     fine_dl = wavelength_um / (n_core * fine_steps_per_wvl)
 
     buffer_y = 0.5

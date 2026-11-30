@@ -26,8 +26,8 @@ def simulation(ctx, H: float, W: float, steps: Optional[int] = None):
     cfg = ctx.cfg
     return dm.build_sim(H, W, wl0=cfg.run.wavelength_um,
                         steps=int(steps or cfg.cross_section.decision_steps),
-                        box=cfg.stack.box_height_um, core=cfg.materials.core,
-                        substrate=cfg.materials.box, cladding=cfg.materials.cladding,
+                        box=cfg.stack.box_height_um, core=_mk(cfg, cfg.materials.core),
+                        substrate=_mk(cfg, cfg.materials.box), cladding=_mk(cfg, cfg.materials.cladding),
                         cladding_height=cfg.stack.cladding_height_um, band=ctx.band,
                         snap=bool(cfg.cross_section.snap_grid), profile=profile_of(cfg))
 
@@ -132,3 +132,9 @@ def preview(ctx, H: float, W: float, path: Path, note: str = "") -> Path:
     out = visuals._save(fig, path)
     ctx.ui.say(f"  figure: {out}")
     return out
+
+
+def _mk(cfg, key):
+    """The solver key of a material: a crystal gets the design's orientation."""
+    from tarang.design.config import material_key
+    return material_key(cfg, key)

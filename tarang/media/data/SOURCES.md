@@ -28,6 +28,11 @@ refuses a range with no data at all.
 | `hfo2` | `Franta_HfO2_film.csv` | Amorphous HfO₂ film, e-beam evaporated | 0.300 – 5.989 | 2.0520 | wl, n, k |
 | `as2s3` | `Rodney_As2S3_glass.csv` | As₂S₃ glass, 25 °C | 0.570 – 6.000 | 2.4373 | wl, n |
 | `ingap` | `Ferrini_Ga0.51In0.49P.csv` | Ga₀.₅₁In₀.₄₉P on GaAs (MOVPE) | 0.700 – 6.000 | 3.1052 | wl, n |
+| `su8` | `Microchem_SU-8_3000.csv` | SU-8 3000 epoxy photoresist | 0.330 – 1.700 | 1.5552 | wl, n |
+| `linbo3` | `Zelmon_LiNbO3_o.csv`, `Zelmon_LiNbO3_e.csv` | LiNbO₃, congruent, 21 °C (o, e) | 0.400 – 5.000 | 2.2111 (o), 2.1376 (e) | wl, n |
+| `aln` | `Pastrnak_AlN_o.csv`, `Pastrnak_AlN_e.csv` | AlN single crystal (o, e) | 0.300 – 5.000 | 2.1199 (o), 2.1602 (e) | wl, n |
+| `sic_4h` | `Wang_4H-SiC_o.csv`, `Wang_4H-SiC_e.csv` | 4H-SiC (o, e) | 0.410 – 5.000 (e: to 2.320) | 2.5644 (o), 2.6087 (e) | wl, n |
+| `sapphire` | `Malitson_sapphire_o.csv`, `Malitson_sapphire_e.csv` | Synthetic sapphire, 20 °C (o, e) | 0.300 – 5.000 | 1.7462 (o), 1.7384 (e) | wl, n |
 | `air` | none | Vacuum / air | any | 1 | handled in code |
 
 n at 1.55 µm is interpolated from the tabulated data, not from a fit.
@@ -202,8 +207,43 @@ functions of InGaP/GaAs epitaxial layers from 0.01 to 5.5 eV," as listed in the 
 *Eur. Phys. J. B* **84**, 449–458 (2002). Ga₀.₅₁In₀.₄₉P lattice-matched to GaAs by MOVPE;
 formula from 0.689 µm, tabulated here from 0.70 µm.
 
+## Added in v0.3.0: crystals and SU-8
+
+Made the same way, from the refractiveindex.info database: Sellmeier and Cauchy formulas
+evaluated every 0.01 µm over their stated range. A uniaxial crystal has two tables, its
+ordinary (o, field perpendicular to the optic axis) and extraordinary (e, field along it)
+index; `media.json` lists both, and TARANG builds an anisotropic medium from them for the
+crystal's orientation (`tarang/media/crystal.py`). None has a Kerr index in the registry
+yet: give yours in `[assumptions] n2_m2_w`, for the polarisation your device uses.
+
+**`linbo3`: Zelmon_LiNbO3_o.csv, Zelmon_LiNbO3_e.csv**
+D. E. Zelmon, D. L. Small, D. Jundt, "Infrared corrected Sellmeier coefficients for
+congruently grown lithium niobate and 5 mol.% magnesium oxide-doped lithium niobate,"
+*J. Opt. Soc. Am. B* **14**, 3319–3322 (1997). Congruent LiNbO₃, 21 °C; 0.4–5.0 µm.
+(MgO-doped LiNbO₃ is not included.)
+
+**`aln`: Pastrnak_AlN_o.csv, Pastrnak_AlN_e.csv**
+J. Pastrňák, L. Roskovcová, "Refraction index measurements on AlN single crystals," *Phys.
+Stat. Sol.* **14**, K5–K8 (1966). Bulk single crystal; a sputtered or epitaxial film can
+differ: use your film's measured index when you have it.
+
+**`sic_4h`: Wang_4H-SiC_o.csv, Wang_4H-SiC_e.csv**
+S. Wang, M. Zhan, G. Wang, H. Xuan, W. Zhang, C. Liu, C. Xu, Y. Liu, Z. Wei, X. Chen,
+"4H-SiC: a new nonlinear material for midinfrared lasers," *Laser Photonics Rev.* **7**,
+831–838 (2013). The extraordinary formula is stated to 2.325 µm (tabulated here to 2.32).
+
+**`sapphire`: Malitson_sapphire_o.csv, Malitson_sapphire_e.csv**
+I. H. Malitson, M. J. Dodge, "Refractive index and birefringence of synthetic sapphire,"
+*J. Opt. Soc. Am.* **62**, 1405 (1972). 20 °C.
+
+**`su8`: Microchem_SU-8_3000.csv**
+Microchem SU-8 3000 data sheet (2011), Cauchy formula, 0.32–1.7 µm (tabulated from 0.33).
+The index of a processed SU-8 layer depends on its bake and exposure.
+
 Not added, and why: diamond (no broadband index table in the database that a pole-residue
 fit can use; only 19 points across 0.31–3.1 µm), Hydex and germanium–antimony–selenide
-glasses (no published dispersion data found there), and the birefringent crystals (LiNbO₃,
-AlN, GaN, 4H-SiC, sapphire), which need anisotropic media (the next delivery).
+glasses (no published dispersion data found there), and GaN (the database's extraordinary
+index of wurtzite GaN, Barker and Ilegems 1973, has only an infrared phonon term and no
+electronic dispersion, so it gives almost no dispersion in the near infrared; its other
+GaN sets give the ordinary index only).
 

@@ -151,9 +151,17 @@ class Context:
         if proc.wait():
             raise RuntimeError(f"{name} failed:\n" + "\n".join(tail))
 
+    def key(self, key):
+        """The solver key of a material of this design: a crystal gets its orientation
+        ([stack] crystal_cut; see config.material_key)."""
+        from tarang.design.config import material_key
+        return material_key(self.cfg, key)
+
     def medium(self, key: str):
-        """Material fitted over the run's band (cached for the run)."""
+        """Material fitted over the run's band (cached for the run). A crystal is built with
+        the design's orientation (an anisotropic medium)."""
         from tarang.media import get_medium
+        key = self.key(key)
         if key not in self._media:
             if str(key).lower() in {"air", "none", ""}:
                 import tidy3d as td
@@ -168,14 +176,18 @@ class Context:
         return round(wl - half, 4), round(wl + half, 4)
 
     def n(self, key: str, wl: Optional[float] = None) -> float:
+        """Real index at wl (default: the design wavelength); for a crystal the largest of
+        its axes (see dispersion_mapping.core.n_of)."""
+        from tarang.waveguide.dispersion_mapping.core import n_of
         wl = wl or self.cfg.run.wavelength_um
-        return float(np.real(np.sqrt(self.medium(key).eps_model(C_UM / wl))))
+        return n_of(self.medium(key), wl)
 
     def stack_args(self) -> list[str]:
         m, s = self.cfg.materials, self.cfg.stack
         from tarang.design.config import profile_of
         from tarang.waveguide.dispersion_mapping.profile import as_args
-        return ["--core", m.core, "--substrate", m.box, "--cladding", m.cladding,
+        return ["--core", self.key(m.core), "--substrate", self.key(m.box),
+                "--cladding", self.key(m.cladding),
                 "--box", s.box_height_um, "--cladding-height", s.cladding_height_um,
                 *(["--snap", "--snap-sides", self.snap_sides] if self.cfg.cross_section.snap_grid
                   else []),
@@ -595,6 +607,11 @@ def _gaps_default(cfg) -> list:
     return _grid(physics.round_to(0.19 * wl * s, st), physics.round_to(0.52 * wl * s, st), st)
 
 
+def _crystals_in(cfg) -> list[str]:
+    from tarang.design.config import crystals_in
+    return crystals_in(cfg)
+
+
 def _material_ok(key: str) -> str:
     """'' if key is a known material, a CSV file that exists, or air."""
     from tarang.media.medium_helper import _media_database
@@ -617,7 +634,9 @@ def stage_materials(ctx: Context) -> dict:
         dict(section="materials", key="core", check=_material_ok),
         dict(section="materials", key="box", check=_material_ok),
         dict(section="materials", key="cladding", check=_material_ok),
-        dict(section="materials", key="handle", check=handle_ok)])
+        dict(section="materials", key="handle", check=handle_ok),
+        dict(section="stack", key="crystal_cut", show=lambda c: bool(_crystals_in(c)),
+             default=lambda c: "z")])
     wl = ui.value(cfg, "run", "wavelength_um", check=_wavelength_ok)
     ui.value(cfg, "run", "band_um", default=round(0.13 * wl, 3))
     for key in ("core", "box", "cladding"):
@@ -634,6 +653,25 @@ def stage_materials(ctx: Context) -> dict:
         if str(key).lower() in {"air", "none"}:
             rows.append(dict(role=role, material=key, data_range="-", n_at_wl=1.0 if
                              str(key).lower() == "air" else None, covers_band="yes"))
+            continue
+        from tarang.media import crystal
+        if crystal.is_crystal(key):
+            # a uniaxial crystal: one row and one curve per axis (o, e), each fitted alone
+            from tarang.media import get_medium
+            from tarang.waveguide.dispersion_mapping.core import n_of
+            for ax in ("o", "e"):
+                path = _material_path(key, ax)
+                data = np.genfromtxt(path, delimiter=",", names=True, encoding="utf-8")
+                dmin, dmax = float(np.nanmin(data["wl"])), float(np.nanmax(data["wl"]))
+                med = get_medium(str(path), wl_range=ctx.band)
+                nk = med.nk_model(C_UM / wls)
+                curves[f"{role}_{ax}"] = (f"{crystal.base(key)} ({ax})", np.real(nk[0]),
+                                          np.real(nk[1]))
+                rows.append(dict(role=f"{role} ({ax})", material=ctx.key(key),
+                                 data_range=f"{dmin:.3f}-{dmax:.3f}",
+                                 n_at_wl=round(n_of(med, wl), 5),
+                                 covers_band="yes" if dmin <= lo and hi <= dmax
+                                 else "NO (extrapolated)"))
             continue
         path = _material_path(key)
         data = np.genfromtxt(path, delimiter=",", names=True, encoding="utf-8")
@@ -667,6 +705,10 @@ def stage_materials(ctx: Context) -> dict:
     ui.say(f"  table : {table}")
     from tarang.design import material_checks
     n_at = {r["role"]: r["n_at_wl"] for r in rows if r["n_at_wl"] is not None}
+    from tarang.media import crystal
+    for role in ("core", "box", "cladding"):            # a crystal: its largest axis
+        if crystal.is_crystal(getattr(cfg.materials, role)):
+            n_at[role] = round(ctx.n(getattr(cfg.materials, role)), 5)
     findings = material_checks.run_checks(cfg, (lo, hi), n_at)
     shown = [f for f in findings if f["level"] != "ok"]
     if shown:
@@ -1850,7 +1892,8 @@ STAGE_NAMES = [s[0] for s in STAGES]
 
 # Settings each stage depends on: a change reruns that stage and the ones after it.
 DEPENDS = {
-    "materials": ("run.wavelength_um", "run.band_um", "materials"),
+    "materials": ("run.wavelength_um", "run.band_um", "materials", "stack.crystal_cut",
+                  "stack.propagation"),
     "cross_section": ("stack", "cross_section"),
     "ring": ("run.goal", "ring", "measured.q_intrinsic", "measured.propagation_loss_db_cm"),
     "waveguides": ("run.goal", "waveguides", "measured.q_intrinsic", "measured.propagation_loss_db_cm"),
@@ -1915,7 +1958,9 @@ def settings_key(cfg: DesignConfig, stage: str) -> str:
                     (sec == "measured" and getattr(val, key) is None) or \
                     (dep == "assumptions.gamma_model" and getattr(val, key) == "core") or \
                     (dep == "assumptions.n2_m2_w" and getattr(val, key) is None) or \
-                    (dep == "assumptions.n2_convention" and not getattr(val, key)):
+                    (dep == "assumptions.n2_convention" and not getattr(val, key)) or \
+                    (dep in ("stack.crystal_cut", "stack.propagation")
+                     and not (getattr(val, key) and _crystals_in(cfg))):
                 continue                              # the default: keys of older runs unchanged
             parts[dep] = getattr(val, key) if key else {
                 k: v for k, v in val.__dict__.items() if k not in KEY_IGNORE.get(sec, ())}
@@ -1926,5 +1971,8 @@ def settings_key(cfg: DesignConfig, stage: str) -> str:
             for key, old in values.items():
                 if key in d and d[key] == old:
                     d.pop(key)
+    if isinstance(parts.get("stack"), dict) and not _crystals_in(cfg):
+        for key in ("crystal_cut", "propagation"):    # no crystal: the cut means nothing
+            parts["stack"].pop(key, None)
     blob = json.dumps(parts, sort_keys=True, default=str)
     return hashlib.sha256(blob.encode()).hexdigest()[:16]

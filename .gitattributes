@@ -46,3 +46,12 @@ tarang/media/data/Ferrini_Ga0.51In0.49P.csv -text
 *.h5        binary
 *.gds       binary
 *.npz       binary
+tarang/media/data/Microchem_SU-8_3000.csv -text
+tarang/media/data/Zelmon_LiNbO3_o.csv -text
+tarang/media/data/Zelmon_LiNbO3_e.csv -text
+tarang/media/data/Pastrnak_AlN_o.csv -text
+tarang/media/data/Pastrnak_AlN_e.csv -text
+tarang/media/data/Wang_4H-SiC_o.csv -text
+tarang/media/data/Wang_4H-SiC_e.csv -text
+tarang/media/data/Malitson_sapphire_o.csv -text
+tarang/media/data/Malitson_sapphire_e.csv -text

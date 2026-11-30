@@ -302,6 +302,7 @@ def start_step(run: Path, cfg) -> None:
     values["materials.box"] = _material_picker(b, "BOX material", "box", cfg.materials.box, run, wl)
     values["materials.cladding"] = _material_picker(c, "Top cladding", "cladding",
                                                     cfg.materials.cladding, run, wl)
+    _crystal_panel(run, cfg, values)
     a, b, c = st.columns(3)
     values["stack.box_height_um"] = a.number_input("BOX thickness (µm)", value=float(cfg.stack.box_height_um),
                                                    min_value=0.5, step=0.5,
@@ -343,6 +344,29 @@ def start_step(run: Path, cfg) -> None:
             steps = wz.steps_for(new)
             _go(run, steps[1].key)
             st.rerun()
+
+
+def _crystal_panel(run: Path, cfg, values: dict) -> None:
+    """When a picked material is a crystal: its cut (written to [stack] crystal_cut, 'z' by
+    default) and which index each polarisation sees, or why the cut is not supported."""
+    names = wz.crystals_picked(values)
+    if not names:
+        values["stack.crystal_cut"] = ""
+        values["stack.propagation"] = ""
+        return
+    cur = str(cfg.stack.crystal_cut or "z")
+    cuts = list(wz.CRYSTAL_CUTS)
+    cut = st.selectbox("Crystal cut (the crystal axis normal to the chip)", cuts,
+                       index=cuts.index(cur) if cur in cuts else 0,
+                       format_func=lambda k: wz.CRYSTAL_CUTS[k], key=f"cut:{run}",
+                       help="A uniaxial crystal has a different index along its optic axis. "
+                            "With the optic axis vertical (z-cut) every direction in the chip "
+                            "plane is the same, so rings are exact; an x- or y-cut ring is not "
+                            "supported yet.")
+    values["stack.crystal_cut"] = cut
+    values["stack.propagation"] = ""
+    level, msg = wz.crystal_notice(names, cut)
+    (st.error if level == "error" else st.info)(msg)
 
 
 def _material_picker(col, label: str, role: str, current, run: Path, wl: float) -> str:

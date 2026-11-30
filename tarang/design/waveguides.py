@@ -73,8 +73,8 @@ def bend_loss_db_cm(ctx, H: float, W: float, R: float) -> Optional[float]:
     n_box = ctx.n(cfg.materials.box)
     margin = min(R * max(n_eff / n_box - 1, 0.0) + 3.0, 16.0)
     sim = dm.build_sim(H, W, wl0=wl, steps=cfg.cross_section.map_steps, box=cfg.stack.box_height_um,
-                       core=cfg.materials.core, substrate=cfg.materials.box,
-                       cladding=cfg.materials.cladding, cladding_height=cfg.stack.cladding_height_um,
+                       core=_mk(cfg, cfg.materials.core), substrate=_mk(cfg, cfg.materials.box),
+                       cladding=_mk(cfg, cfg.materials.cladding), cladding_height=cfg.stack.cladding_height_um,
                        band=ctx.band, margin_y=margin, profile=profile_of(cfg))
     plane = td.Box(center=(0, sim.center[1], sim.center[2]), size=(0, sim.size[1], sim.size[2]))
 
@@ -272,3 +272,9 @@ def draw_bend_loss(ctx, rows, alpha, R_rec, R_use):
     ax.grid(alpha=0.3, which="both")
     ax.legend(fontsize=8)
     return visuals._save(fig, ctx.path("figures", "3w_bend_loss.png"))
+
+
+def _mk(cfg, key):
+    """The solver key of a material: a crystal gets the design's orientation."""
+    from tarang.design.config import material_key
+    return material_key(cfg, key)

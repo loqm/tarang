@@ -37,7 +37,7 @@ classifiers = [
     "Topic :: Scientific/Engineering :: Physics",
 ]
 dependencies = [
-    "tidy3d>=2.12,<3",       # tested with 2.12; 3.x may change the API
+    "tidy3d>=2.12,<2.13",    # tested with 2.12; 2.13 needs the separate tidy3d-extras for bent mode solves
     "numpy",
     "pandas",
     "pydantic>=2",           # also required by tidy3d; imported directly by tarang.media

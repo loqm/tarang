@@ -100,7 +100,14 @@ def main():
     from tarang.media.medium_helper import get_medium
     database = json.loads((resources.files("tarang.media") / "media.json").read_text(encoding="utf-8"))
     freq = 2.99792458e14 / 1.55                           # 1.55 um, in Hz
-    for key in database:
+    for key, entry in database.items():
+        if isinstance(entry, dict):                       # a uniaxial crystal: z-cut, both axes
+            import numpy as np
+            med = get_medium(f"{key}@z", wl_range=(1.2, 2.0))
+            n_o, _, n_e = (float(np.real(np.sqrt(e))) for e in med.eps_diagonal(freq))
+            check(f"material {key} (z-cut)", 1.0 < min(n_o, n_e) and max(n_o, n_e) < 4.0,
+                  f"n_o = {n_o:.4f}, n_e = {n_e:.4f} at 1.55 um")
+            continue
         n = float(get_medium(key, wl_range=(1.2, 2.0)).nk_model(freq)[0])
         check(f"material {key}", 1.0 < n < 4.0, f"n(1.55 um) = {n:.4f}")
 

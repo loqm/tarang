@@ -262,7 +262,58 @@ GaP, Al₀.₂Ga₀.₈As, Ga₀.₅₁In₀.₄₉P and As₂S₃ glass (v0.3.0
 Al₂O₃, HfO₂, InGaP and As₂S₃). A deposited film's index depends on its recipe: give your own
 film's measured index as a CSV (`wl, n[, k]`) when you have it. A material without a Kerr
 index in the registry (most of the new ones) asks for yours (`[assumptions] n2_m2_w`).
-Birefringent crystals (LiNbO₃, AlN, GaN, 4H-SiC) are not in this version.
+SU-8 (Microchem datasheet) is there as a cladding. The uniaxial crystals are described next.
+
+### Crystals: LiNbO₃, AlN, 4H-SiC, sapphire
+
+**The physics.** A uniaxial crystal has one index, n_o, for light polarised perpendicular to
+its optic axis (the crystal's c, or z, axis) and another, n_e, for light polarised along it.
+In the crystal's own axes its permittivity is diag(n_o², n_o², n_e²). At 1550 nm:
+
+| Key | n_o | n_e | Data |
+|---|---|---|---|
+| `linbo3` | 2.2111 | 2.1376 | Zelmon 1997, congruent LiNbO₃ |
+| `aln` | 2.1199 | 2.1602 | Pastrňák 1966, bulk crystal |
+| `sic_4h` | 2.5644 | 2.6087 | Wang 2013 |
+| `sapphire` | 1.7462 | 1.7384 | Malitson 1972 |
+
+The mode solver works in the chip's axes: the light along x, y across it in the chip plane,
+z vertical. When every crystal axis lies along one of these, the permittivity stays
+diagonal there and TARANG solves the crystal exactly, as an anisotropic medium built from
+the two tables, each fitted like any other material.
+
+**What is supported.** The cut is the crystal axis normal to the chip:
+
+| Cut | Each axis sees (x, y, z) | TE sees | TM sees | Supported |
+|---|---|---|---|---|
+| z-cut (optic axis vertical: z-cut LN, c-axis AlN or 4H-SiC, c-plane sapphire) | (o, o, e) for every direction in the plane | n_o | n_e | everything: straight waveguides, bends, rings, 3D |
+| x- or y-cut, straight waveguide along a crystal axis | e.g. x-cut along y: (o, e, o) | n_e | n_o | straight waveguides only (dispersion-mapping tools, literature comparison) |
+| x- or y-cut ring or bend | changes round the ring | | | refused, with the reason |
+
+In a z-cut every direction in the chip plane is the same (both are ordinary), so a bend or a
+ring sees the same medium all the way round: exact. In an x- or y-cut the direction of the
+light turns through the crystal's axes round a ring, so the index changes round it and the
+resonances depend on the index averaged round the ring. TARANG does not model that yet; a
+bent solve or a design with an x- or y-cut crystal is refused before anything is built.
+
+**In a design.** Pick the crystal as the core, the BOX or the cladding. `[stack]
+crystal_cut` is then required: the GUI and new designs write `"z"`, the cut a ring design
+supports, into `design.toml`, where you can see and change it. It applies to every crystal
+in the stack (AlN on sapphire: both c-axis vertical). A design with a crystal and no
+crystal_cut, or with an x- or y-cut, is refused when it loads, with what to change. The
+Materials step plots both indices of each crystal and says which one each polarisation sees.
+
+**In the solvers.** A crystal's key carries its orientation: `linbo3@z` (z-cut), or
+`linbo3@x/y` (x-cut, the light along crystal y; `--core linbo3@x/y` on the command line).
+A bare `linbo3` is refused, so a crystal is never treated as isotropic by accident.
+
+**What is not modelled.** Second-order effects (χ⁽²⁾: second-harmonic generation, the
+electro-optic effect). The Kerr index is a scalar: no crystal has one in the registry yet,
+so give the one for your polarisation in `[assumptions] n2_m2_w`. γ in the source
+convention (the default) needs only the mode area and is exact; the vectorial value uses the
+mean of the crystal's diagonal permittivity in its weighting, an approximation for a
+crystal. GaN is not included: the database's extraordinary GaN index has no electronic
+dispersion.
 
 ### Cross-section
 

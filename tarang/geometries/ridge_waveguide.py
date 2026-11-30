@@ -18,7 +18,8 @@ if TYPE_CHECKING:
     from tarang.waveguide.waveguide import RidgeWaveguide
 
 import tidy3d as td
-import numpy as np
+
+from tarang.media.medium_helper import index_of
 
 
 @renamed_params(sub_medium="box_medium", substrate_height="box_height", fine_min_steps_per_wvl="fine_steps_per_wvl", coarse_min_steps_per_wvl="coarse_steps_per_wvl")
@@ -117,8 +118,7 @@ def get_passive_simulation(
     buffer_z = 0.5
 
     freq0 = td.C_0 / wavelength_um
-    eps_core = core_medium.eps_model(freq0)
-    n_core = float(np.real(np.sqrt(eps_core)))
+    n_core = index_of(core_medium, freq0)   # a crystal: its largest axis
 
     fine_dl = wavelength_um / (n_core * fine_steps_per_wvl)
 
@@ -269,8 +269,7 @@ def get_active_simulation(
     structures.append(core)
 
     freq0 = td.C_0 / wavelength_um
-    eps_core = core_medium.eps_model(freq0)
-    n_core = float(np.real(np.sqrt(eps_core)))
+    n_core = index_of(core_medium, freq0)   # a crystal: its largest axis
     fine_dl = wavelength_um / (n_core * fine_steps_per_wvl)
 
     buffer_y = 0.5
