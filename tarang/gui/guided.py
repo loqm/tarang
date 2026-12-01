@@ -112,22 +112,36 @@ html, body, [data-testid="stAppViewContainer"], [data-testid="stMain"], section.
 </style>"""
 
 
-def figure_style_bar(run: Path, key: str) -> str:
-    """The style the figures are shown in (screen, paper IEEE, your journal's widths,
-    slides): kept in design.toml, so the next runs and the report use it too; a button
-    redraws every kept figure of this design in it (free: no simulation)."""
+def figure_style_bar(run: Path, key: str) -> list[str]:
+    """Which styles the figures are drawn in, as checkboxes (screen always; paper IEEE, your
+    journal's widths, slides as ticked): kept in design.toml (``[run] figure_styles``), so the
+    next runs draw them all and the report uses them. A button redraws every kept figure of
+    this design in the ticked styles (free: no simulation). Returns the ticked styles,
+    'screen' first."""
     from tarang import figures as figs
+    from tarang.design.config import figure_styles
     cfg = data.load_config(run)
-    cur = cfg.run.figure_style if cfg.run.figure_style in figs.STYLES else "screen"
-    c1, c2, c3 = st.columns([1.5, 1.4, 1.2])
-    style = c1.selectbox("Figure style", list(figs.STYLES), index=list(figs.STYLES).index(cur),
-                         format_func=lambda k: figs.STYLE_LABELS[k], key=f"figstyle:{key}:{run}",
-                         help="How figures are drawn: for the screen, a paper (IEEE column "
-                              "widths, 7–9 pt, greyscale-safe dashes), your journal's widths, "
-                              "or slides. The numbers are the same in every style.")
+    cur = figure_styles(cfg)
+    st.markdown("<small><b>Figure styles</b> · the numbers are the same in every style; each "
+                "style has its own folder</small>", unsafe_allow_html=True)
+    cols = st.columns(len(figs.STYLES))
+    helps = {"screen": "As drawn, for this window and the report. Always drawn.",
+             "paper": "IEEE column widths (3.5 / 7.16 in), 7–9 pt text, dashes where colours "
+                      "print as one grey, panel letters, titles moved to the caption. "
+                      "figures_paper/.",
+             "custom": "The paper rules at your journal's column and page widths (set below). "
+                       "figures_custom/.",
+             "slides": "16:9 slides: 6 / 12 in wide, 13–18 pt text, thick lines. "
+                       "figures_slides/."}
+    ticked = []
+    for c, s in zip(cols, figs.STYLES):
+        on = c.checkbox(figs.STYLE_LABELS[s], value=(s in cur), disabled=(s == "screen"),
+                        key=f"figstyle:{s}:{key}:{run}", help=helps[s])
+        if on or s == "screen":
+            ticked.append(s)
     widths = list(cfg.run.figure_widths_in)
-    if style == "custom":
-        a, b = c2.columns(2)
+    if "custom" in ticked:
+        a, b, _ = st.columns([1, 1, 2])
         widths = [a.number_input("1 column (in)", value=float(widths[0]), min_value=1.0,
                                  max_value=20.0, step=0.01, key=f"w1:{key}:{run}",
                                  help="Width of a figure with one column of panels: your "
@@ -137,39 +151,50 @@ def figure_style_bar(run: Path, key: str) -> str:
                                  max_value=20.0, step=0.01, key=f"w2:{key}:{run}",
                                  help="Width of a figure with several columns of panels: your "
                                       "journal's page (text) width (IEEE 7.16 in).")]
-    if style != cur or (style == "custom" and widths != list(cfg.run.figure_widths_in)):
-        msg = wz.save_fields(run, {"run.figure_style": style, "run.figure_widths_in": widths})
+    if ticked != cur or widths != list(cfg.run.figure_widths_in):
+        msg = wz.save_fields(run, {"run.figure_styles": ticked, "run.figure_widths_in": widths})
         if msg:
             st.error(msg)
     n_src = len(figs.sources(run))
-    if style != "screen":
-        drawn = len(list((run / figs.STYLE_SPECS[style]["folder"]).rglob("*.png"))) \
-            if (run / figs.STYLE_SPECS[style]["folder"]).exists() else 0
-        if c3.button(f"Redraw {n_src} figures", key=f"restyle:{key}:{run}",
-                     disabled=not n_src or bool(data.job(run).get("running")),
+    extra = [s for s in ticked if s != "screen"]
+    c1, c2 = st.columns([1, 2])
+    if extra and n_src:
+        if c1.button(f"Redraw {n_src} figures in {len(extra)} style"
+                     + ("s" if len(extra) > 1 else ""), key=f"restyle:{key}:{run}",
+                     disabled=bool(data.job(run).get("running")),
                      help="From the figures as drawn, with the same numbers: no simulation, "
-                          "nothing to pay. Written to figures_" + style + "/."):
+                          "nothing to pay. Each style into its own folder: "
+                          + ", ".join(figs.STYLE_SPECS[s]["folder"] + "/" for s in extra) + "."):
             notes: list = []
             with st.spinner("Redrawing…"):
-                done = figs.restyle(run, style, formats=cfg.run.figure_formats,
+                done = figs.restyle(run, extra, formats=cfg.run.figure_formats,
                                     dpi=cfg.run.figure_dpi, widths=widths, notes=notes)
-            st.success(f"{len(done)} figures redrawn in figures_{style}/.")
+            st.success(f"{len(done)} figures redrawn: "
+                       + ", ".join(figs.STYLE_SPECS[s]["folder"] + "/" for s in extra) + ".")
             for m in notes[:5]:
                 st.caption(m)
-        elif not n_src:
-            c3.caption("This design's figures were made before v0.2.0 kept them: run a step "
-                       "again (local steps are free) to redraw its figures in any style.")
         else:
-            c3.caption(f"{drawn} drawn in this style so far.")
-    return style
+            drawn = {s: (len(list((run / figs.STYLE_SPECS[s]["folder"]).rglob("*.png")))
+                         if (run / figs.STYLE_SPECS[s]["folder"]).exists() else 0) for s in extra}
+            c2.caption("Drawn so far: " + ", ".join(f"{figs.STYLE_LABELS[s].split(',')[0].split(' (')[0]}"
+                                                    f" {n}" for s, n in drawn.items()))
+    elif extra and not n_src:
+        c2.caption("This design's figures were made before v0.2.0 kept them: run a step "
+                   "again (local steps are free) to redraw its figures in other styles.")
+    return ticked
 
 
-def _figure_cards(run: Path, figs_list, key: str, style: str = "screen",
-                  toc: bool = True) -> None:
-    """Each figure in a card: its title, what it shows and why it is there, the figure (in the
-    chosen style when drawn), the caption the paper styles move off the figure, and its
-    numbers to download. Several figures get a contents list that scrolls to each."""
+def _figure_cards(run: Path, figs_list, key: str, style="screen", toc: bool = True) -> None:
+    """Each figure in a card: its title, what it shows and why it is there, the figure, the
+    caption the paper styles move off the figure, and its numbers to download. ``style``: the
+    ticked styles (a list, or one style): with more than one drawn for a figure, the card has
+    a tab per style to compare them. An edited version (figures_edited/) gets its own tab.
+    Several figures get a contents list that scrolls to each."""
+    from tarang import figures as fg
     from tarang.gui import figure_notes as fn
+    styles = [style] if isinstance(style, str) else list(style or ["screen"])
+    if "screen" not in styles:
+        styles = ["screen"] + styles
     figs_list = [Path(f) for f in figs_list]
     if toc and len(figs_list) > 3:
         items = " · ".join(f'<a href="#{fn.anchor(f.name)}">{fn.note(f.name)[0]}</a>'
@@ -178,7 +203,11 @@ def _figure_cards(run: Path, figs_list, key: str, style: str = "screen",
                     unsafe_allow_html=True)
     for f in figs_list:
         title, what, why = fn.note(f.name)
-        shown = fn.styled(f, style)
+        views = [(s, fn.styled(f, s)) for s in styles]
+        views = [(s, p) for s, p in views if s == "screen" or p != f]   # drawn in that style
+        edited = fg.edited_path(f).with_suffix(".png")
+        if edited.exists():
+            views.append(("edited", edited))
         with st.container(border=True):
             st.markdown(f'<div id="{fn.anchor(f.name)}" class="tarang-fig-anchor"></div>'
                         f'<b style="font-size:1.05rem">{title}</b> '
@@ -186,20 +215,38 @@ def _figure_cards(run: Path, figs_list, key: str, style: str = "screen",
             if what:
                 st.markdown(f"<small><b>Shows</b> {what}<br><b>Why</b> {why}</small>",
                             unsafe_allow_html=True)
-            st.image(str(shown), width="stretch")
-            cap = fn.caption_of(shown) if shown != f else None
-            if cap:
-                st.caption("Caption: " + " ".join(
-                    f"{k}: {v}" if k not in ("figure", "panel") else str(v)
-                    for k, v in cap.items() if not isinstance(v, list))[:600])
-            extras = [p for p in (shown.with_name(shown.stem + "_data.csv"),
-                                  shown.with_name(shown.stem + "_meta.json")) if p.exists()]
-            if extras:
-                cols = st.columns(len(extras) + 2)
-                for j, p in enumerate(extras):
-                    cols[j].download_button(
-                        "Numbers (CSV)" if p.suffix == ".csv" else "Labels (JSON)", p.read_bytes(),
-                        file_name=f"{run.name}_{p.name}", key=f"dl:{key}:{p}")
+            if len(views) == 1:
+                _figure_view(run, f, views[0][0], views[0][1], key)
+            else:
+                labels = [("Edited" if s == "edited" else
+                           fg.STYLE_LABELS[s].split(" (")[0].split(",")[0]
+                           + (" (journal)" if s == "custom" else "")) for s, _ in views]
+                for tab, (s, p) in zip(st.tabs(labels), views):
+                    with tab:
+                        _figure_view(run, f, s, p, key)
+
+
+def _figure_view(run: Path, f: Path, style: str, shown: Path, key: str) -> None:
+    """One figure in one style: the picture, its caption and its numbers."""
+    from tarang.gui import figure_notes as fn
+    st.image(str(shown), width="stretch")
+    if style == "edited":
+        st.caption(f"Edited in the plot editor: {shown.stem}_edit.json holds every change. "
+                   "The numbers are the kept figure's; the report uses this version.")
+        return
+    cap = fn.caption_of(shown) if shown != f else None
+    if cap:
+        st.caption("Caption: " + " ".join(
+            f"{k}: {v}" if k not in ("figure", "panel") else str(v)
+            for k, v in cap.items() if not isinstance(v, list))[:600])
+    extras = [p for p in (shown.with_name(shown.stem + "_data.csv"),
+                          shown.with_name(shown.stem + "_meta.json")) if p.exists()]
+    if extras:
+        cols = st.columns(len(extras) + 2)
+        for j, p in enumerate(extras):
+            cols[j].download_button(
+                "Numbers (CSV)" if p.suffix == ".csv" else "Labels (JSON)", p.read_bytes(),
+                file_name=f"{run.name}_{p.name}", key=f"dl:{key}:{style}:{p}")
 
 
 # ------------------------------------------------------------------ step 1
@@ -606,7 +653,7 @@ def cross_section_choice(run: Path) -> None:
             st.rerun()
 
 
-def suite_panel(run: Path, s, skip=(), style: str = "screen") -> None:
+def suite_panel(run: Path, s, skip=(), style="screen") -> None:
     """The step's dispersion-engineering figures (map, candidates, convergence, ...)."""
     groups = [(t, g) for t, g in wz.suite(run, s) if t not in skip]
     for k, (title, figs) in enumerate(groups):

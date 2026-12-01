@@ -39,15 +39,18 @@ class Run:
     figure_formats: list = _f(["png", "pdf"], "Figure files to write: png (raster), pdf and/or svg "
                                               "(vector, for papers and slides)")
     figure_dpi: int = _f(300, "Resolution of png figures", "dpi")
-    figure_style: str = _f("screen", "Figure look: 'screen' (as drawn, for the GUI); 'paper' "
-                                     "(IEEE sizes: 3.5 in wide for one column of panels, "
-                                     "7.16 in otherwise, 7-9 pt text, dashes where colours "
-                                     "print as one grey; figures_paper/); 'custom' (the "
-                                     "paper rules at figure_widths_in; figures_custom/); "
-                                     "'slides' (6 / 12 in, 13-18 pt text, thick lines; "
-                                     "figures_slides/). Any run can be redrawn in another "
-                                     "style later, free (GUI: Figures; python -m "
-                                     "tarang.figures)")
+    figure_styles: list = _f(["screen", "paper"],
+                             "Figure looks to draw, any of: 'screen' (as drawn, for the GUI "
+                             "and the report: always drawn); 'paper' (IEEE sizes: 3.5 in wide "
+                             "for one column of panels, 7.16 in otherwise, 7-9 pt text, dashes "
+                             "where colours print as one grey; figures_paper/); 'custom' (the "
+                             "paper rules at figure_widths_in; figures_custom/); 'slides' "
+                             "(6 / 12 in, 13-18 pt text, thick lines; figures_slides/). Any "
+                             "run can be redrawn in other styles later, free (GUI: Figures; "
+                             "python -m tarang.figures)")
+    figure_style: str = _f("screen", "Before v0.3.0: one figure look. Used only when "
+                                     "figure_styles is not in the file (older designs): "
+                                     "'screen' then means the screen figures only")
     figure_widths_in: list = _f([3.5, 7.16], "Widths of the 'custom' style: one column of "
                                              "panels, and wider figures (your journal's "
                                              "column and page widths)", "in")
@@ -510,6 +513,12 @@ class DesignConfig:
                 cfg.given.add(f"{sec_name}.{key}")
         if data:
             raise SettingsError(f"Unknown section(s) {sorted(data)} in {path}")
+        if "run.figure_styles" not in cfg.given:
+            # a file from before v0.3.0: its one style (none: the screen figures only, the
+            # default then) becomes the list, so saving the file again keeps exactly the
+            # figures it made
+            cfg.run.figure_styles = (figure_styles(cfg) if "run.figure_style" in cfg.given
+                                     else ["screen"])
         return cfg
 
     def save(self, path: Path | str) -> Path:
@@ -622,12 +631,32 @@ def range_problem(dotted: str, value) -> str:
     return ""
 
 
+def figure_styles(cfg: "DesignConfig") -> list[str]:
+    """The figure styles of a design, 'screen' first: ``[run] figure_styles`` when the file
+    has it (or for a new design), else the older ``figure_style`` (a file from before
+    v0.3.0, which keeps exactly the figures it made: 'paper' -> screen and paper; a file
+    with neither: screen only)."""
+    from tarang.figures import STYLES
+    if "run.figure_styles" in cfg.given or "run.figure_style" not in cfg.given:
+        got = cfg.run.figure_styles               # (load() fills it in for older files)
+        got = [got] if isinstance(got, str) else list(got or [])
+    else:
+        got = [cfg.run.figure_style]
+    return ["screen"] + [s for s in STYLES if s in got and s != "screen"]
+
+
 def implausible(cfg: "DesignConfig") -> dict[str, str]:
     """{"section.key": why} for every setting outside its plausible range."""
     out = {}
     from tarang.figures import STYLES
     if cfg.run.figure_style not in STYLES:
         out["run.figure_style"] = f"one of {', '.join(STYLES)}"
+    fs = cfg.run.figure_styles
+    fs = [fs] if isinstance(fs, str) else list(fs or [])
+    bad = [s for s in fs if s not in STYLES]
+    if bad:
+        out["run.figure_styles"] = (f"{', '.join(map(repr, bad))} not a figure style: a list "
+                                    f"of {', '.join(STYLES)}")
     w = list(cfg.run.figure_widths_in or [])
     if len(w) != 2 or not all(isinstance(x, (int, float)) for x in w) or \
             not (1.0 <= w[0] <= w[1] <= 20.0):

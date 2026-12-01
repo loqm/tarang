@@ -112,7 +112,8 @@ Settle a geometry in the blue stages before running orange ones.
 | Guided design | All stages in one session: cross-section, ring, gap, grating coupler (uniform, apodised, focusing), taper, checks, GDS, whole-device spectrum, report | `python -m tarang.design` |
 | Whole device | Fibre-to-fibre spectrum of grating + taper + bus + ring + taper + grating, every resonance (Q, dip, *D*<sub>int</sub>), Fabry-Perot ripple (S-matrix circuit model, free) | `tarang.design.circuit` |
 | GUI | Run, stop and inspect designs in the browser; a (?) on every box, each figure with what it shows and why, a Help view with a glossary and every cited paper | `python -m tarang.gui` (or `tarang-gui`) |
-| Figure styles | Every figure with its numbers (CSV, JSON), drawn for the screen, an IEEE paper, your journal's widths or slides; redrawn later in any style without a simulation | `run.figure_style`; `python -m tarang.figures restyle` |
+| Figure styles | Every figure with its numbers (CSV, JSON), drawn for the screen, an IEEE paper, your journal's widths and slides at once; redrawn later in any style without a simulation | `run.figure_styles`; `python -m tarang.figures restyle` |
+| Plot editor | Colours, limits, series shown, labels and size of any figure, with a live preview; saved with a recipe, re-applied after a rerun; the report uses the edited figure | GUI: **Edit a figure**; `python -m tarang.figures edit` |
 
 ---
 
@@ -545,7 +546,7 @@ tarang/                 the Python package
 ├── design/             python -m tarang.design: the guided design tool (templates/: the
 │                       worked example designs, shipped with the package)
 ├── gui/                python -m tarang.gui: the browser GUI (help.py, figure_notes.py)
-├── figures.py          saving figures with their numbers; styles; restyle
+├── figures.py          saving figures with their numbers; styles; restyle; edit recipes
 ├── info.py             python -m tarang.info: versions and cited works
 ├── references.json     every work TARANG takes a number, a model or a method from
 └── migrate.py          updates scripts written for the old layout
@@ -578,23 +579,27 @@ Installing TARANG adds four programs (each also runs as `python -m ...`):
 |---|---|---|
 | `tarang-gui` | `python -m tarang.gui` | the design GUI in your browser |
 | `tarang-design` | `python -m tarang.design` | the guided design in a terminal (`--help` lists every option) |
-| `tarang-figures` | `python -m tarang.figures` | `restyle <design> --style paper\|custom\|slides\|screen`: redraw a design's figures |
+| `tarang-figures` | `python -m tarang.figures` | `restyle <design> --style paper [slides …]`: redraw a design's figures; `edit <figure> --recipe <json>`: one edited figure; `reapply <design>`: every saved edit again |
 | `tarang-info` | `python -m tarang.info` | versions, optional parts, where the Tidy3D key comes from (never the key); `--references` lists every cited work |
 
 ## Figures in any style
 
 Every figure is written with its plotted numbers (`<name>_data.csv`, maps in `_data.npz`) and
 its labels, versions and settings (`<name>_meta.json`), so it can be redrawn in any plotting
-program. TARANG draws it in one of four styles (`run.figure_style`): `screen` (as drawn),
+program. TARANG draws it in every style ticked in `run.figure_styles` (new designs: screen and paper): `screen` (as drawn),
 `paper` (IEEE column widths 3.5 / 7.16 in, 7–9 pt, panel letters, captions in the JSON,
 dashes where colours would print as one grey), `custom` (the paper rules at your journal's
 widths, `run.figure_widths_in`) and `slides` (16:9, large text). From v0.2.0 each figure is
 also kept as drawn, so a whole design is redrawn in another style later from the same
-numbers, free: the GUI's **Figure style** and **Redraw**, or
+numbers, free: the GUI's figure-style check boxes and **Redraw**, or
 
 ```bash
-python -m tarang.figures restyle design_runs/my_ring --style paper
+python -m tarang.figures restyle design_runs/my_ring --style paper slides
 ```
+
+**Edit a figure** (GUI) changes how one figure looks (colours, limits, the series shown,
+labels, size) with a live preview and saves it to `figures_edited/` with a recipe of every
+change; the numbers never change, and the report uses the edited figure.
 
 Details: [USER_GUIDE, Figures for a paper](docs/USER_GUIDE.md).
 

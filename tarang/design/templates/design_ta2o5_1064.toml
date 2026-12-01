@@ -27,6 +27,9 @@ workers = 2
 figure_formats = ["png", "pdf"]
 # Resolution of png figures [dpi]
 figure_dpi = 300
+# Figure looks to draw besides the screen figure (screen, paper, custom, slides; see
+# the user guide, Figures): each into its own folder, with the same numbers
+figure_styles = ["screen", "paper"]
 # Save a picture of the geometry of every cloud simulation (figures/sims/, named like its cloud folder)
 sim_pictures = true
 

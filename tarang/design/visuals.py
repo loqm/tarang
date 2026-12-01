@@ -29,11 +29,11 @@ SETTINGS.update(formats=["png", "pdf"])
 _LAST_NOTES: list[str] = []
 
 
-def configure(formats=None, dpi=None, style=None, data=None, widths=None) -> None:
-    """Figure files to write (png, pdf, svg), the PNG resolution, the style ('screen',
-    'paper', 'custom' or 'slides'; the custom style's widths) and whether each figure's
-    numbers are saved next to it."""
-    _figures.configure(formats, dpi, style, data, widths)
+def configure(formats=None, dpi=None, style=None, data=None, widths=None, styles=None) -> None:
+    """Figure files to write (png, pdf, svg), the PNG resolution, the styles drawn besides
+    the screen figure ('paper', 'custom', 'slides'; ``style``: one of them, as before; the
+    custom style's widths) and whether each figure's numbers are saved next to it."""
+    _figures.configure(formats, dpi, style, data, widths, styles=styles)
 
 
 def _plt():

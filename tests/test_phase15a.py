@@ -85,8 +85,8 @@ def test_settings_reach_the_tools_and_are_checked(figs, monkeypatch):
     figs.configure(formats=["png", "svg"], dpi=150, style="paper", data=False)
     env = figs.env()
     assert env == dict(TARANG_FIGURE_FORMATS="png,svg", TARANG_FIGURE_DPI="150",
-                       TARANG_FIGURE_STYLE="paper", TARANG_FIGURE_WIDTHS="3.5,7.16",
-                       TARANG_FIGURE_DATA="0")
+                       TARANG_FIGURE_STYLE="paper", TARANG_FIGURE_STYLES="paper",
+                       TARANG_FIGURE_WIDTHS="3.5,7.16", TARANG_FIGURE_DATA="0")
     with pytest.raises(ValueError):
         figs.configure(style="poster")
     with pytest.raises(ValueError):

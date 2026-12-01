@@ -833,7 +833,8 @@ next run picks it up.
 | `design.toml` | every setting, with its explanation; rerun exactly with `python -m tarang.design --config design.toml --yes` |
 | `report.md` | every result with how it was obtained, the assumed values with their sources, known limits |
 | `figures/`, `tables/` | every figure (PNG and PDF) and table (CSV); next to each figure its plotted numbers (`<name>_data.csv`, maps in `<name>_data.npz`) and its labels, versions and settings (`<name>_meta.json`) |
-| `figures_paper/`, `figures_custom/`, `figures_slides/` | the figures in another style (below) |
+| `figures_paper/`, `figures_custom/`, `figures_slides/` | the figures in the other ticked styles (below) |
+| `figures_edited/` | figures you edited in the plot editor, each with its recipe `<name>_edit.json` (below) |
 | `layout/` | `design.gds`, `parameters.json`, `spirals.csv`, `chip.json` |
 | `lle/` | comb-simulation inputs (Path A) |
 | `benchmark_pack/` | everything another solver needs to repeat the design (below) |
@@ -846,7 +847,7 @@ point: `panel` (0, 1, … left to right, top to bottom), `series` (the legend na
 points), `lo` and `hi` (error-bar ends). The axis labels and units are in
 `<name>_meta.json`.
 
-Each figure is drawn in one of four styles (`run.figure_style`):
+Each figure is drawn in every style ticked in `run.figure_styles` (a new design: `["screen", "paper"]`), each into its own folder:
 
 | Style | What it does | Folder |
 |---|---|---|
@@ -855,16 +856,19 @@ Each figure is drawn in one of four styles (`run.figure_style`):
 | `custom` | the paper rules at your journal's widths (`run.figure_widths_in = [one column, two columns]`, inches) | `figures_custom/` |
 | `slides` | 6 in for one column of panels and 12 in otherwise (a 16:9 slide is 13.3 in wide), text 13–18 pt, thick lines, titles kept on the panels | `figures_slides/` |
 
-The screen figure is always written too, so the GUI and the report show every run.
+The screen figure is always written, so the GUI and the report show every run. A design file from before v0.3.0 has one style, `run.figure_style`: it is read as that style beside the screen figure (`"paper"` -> `["screen", "paper"]`, `"screen"` -> the screen figures only), so older designs draw exactly what they did. Figure settings are in no stage key: changing them never repeats a simulation.
 
 **Another style later, without running anything.** From v0.2.0, every figure is also kept
 as drawn (`<name>_fig.pickle`, beside the screen figure). In the GUI, pick a **Figure
 style** above any step's figures (or under **All results → Figures**) and click **Redraw**:
 every kept figure of the design is drawn again in that style, with the same numbers, in
 seconds and for free. The choice is saved in `design.toml`, so the next runs and the report
-use it as well. From a terminal:
+use it as well. From v0.3.0 the styles are check boxes (**Screen** always, **Paper, IEEE**,
+**Paper, your journal's widths**, **Slides**): tick several and **Redraw** draws each into
+its own folder; each figure card then has a tab per style, to compare them. From a terminal:
 
 ```bash
+python -m tarang.figures restyle design_runs/<name> --style paper slides
 python -m tarang.figures restyle design_runs/<name> --style paper
 python -m tarang.figures restyle design_runs/<name> --style custom --widths 3.3 6.9
 python -m tarang.figures restyle design_runs/<name> --style slides --formats png pdf
@@ -879,6 +883,40 @@ setting changed), and from then on it can be redrawn in any style. Its dispersio
 mesh-convergence plots can also be drawn again straight from their records
 (`python -m tarang.waveguide.dispersion_mapping.maps --data … --plots-dir …`, with
 `TARANG_FIGURE_STYLE=paper`).
+
+**Editing a figure (v0.3.0).** **Edit a figure** (left panel, under View) redraws one kept
+figure with changes to how it looks, with a live preview:
+
+| Group | What you can change |
+|---|---|
+| Style, size and files | the base style the edits sit on (screen, paper, your journal, slides); width and height in inches; text size (×); panel letters on or off; png, pdf, svg; the png's dpi |
+| Colours | the line colours (as drawn, TARANG's, colour-blind safe (Okabe and Ito), greyscale, or a matplotlib set); for maps and coloured points the colour map (viridis, cividis, magma, …, RdBu for signed quantities) and reversed |
+| Each panel | title, axis labels, linear or log scales, x and y limits, colour limits of a map, where the legend goes (or none), whether the panel is shown |
+| Each series | shown or hidden; its name in the legend |
+
+**Save edited figure** writes `figures_edited/<name>.png` (and the other files chosen) and
+`<name>_edit.json`, the recipe: every change, the kept figure it came from, and which series
+were hidden. Edits change how a figure looks, never its numbers: a series can be left out
+(the recipe says so; its numbers stay in the kept figure's `_data.csv`), but not changed.
+The figure as drawn is never touched. **The report uses the edited version** wherever one
+was saved, with "(edited: see `figures_edited/<name>_edit.json`)" under it, and the GUI
+shows it in an **Edited** tab of the figure's card.
+
+After a stage runs again (new numbers), **Re-apply saved edits** draws every edited figure
+again from its new kept figure with the same recipe; a recipe that no longer fits (a series
+that is gone) is reported and left as it was. From a terminal:
+
+```bash
+python -m tarang.figures edit design_runs/<name>/figures/3c_dispersion.png --recipe my_edit.json --style paper
+python -m tarang.figures reapply design_runs/<name>
+```
+
+A recipe is plain JSON, e.g.
+`{"base_style": "paper", "palette": "colour-blind safe", "panels": {"0": {"xlim": [1.4, 1.7], "yscale": "log"}}, "hidden_series": [[0, "TM00"]]}`.
+A bad one is refused with the reason (limits not finite or the wrong way round, a log axis
+over zero or negative values, a panel or series the figure does not have). A figure kept
+with another matplotlib version may not load: the editor says which versions, and running
+its stage again keeps it anew (local stages are free).
 
 **Figures in the GUI.** Each figure sits in a card with what it shows and why it is there
 (what the design learns from it), the caption the paper styles move off the figure, and its

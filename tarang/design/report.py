@@ -19,9 +19,29 @@ def _rel(ctx, path) -> str:
 
 
 def _fig(ctx, path, alt) -> list[str]:
-    if path and Path(path).exists():
-        return [f"![{alt}]({_rel(ctx, path)})", ""]
-    return []
+    """A figure in the report: its edited version (plot editor, figures_edited/) where one
+    was saved, with a note naming the recipe; else the figure itself."""
+    if not (path and Path(path).exists()):
+        return []
+    from tarang.figures import RECIPE_SUFFIX, edited_version
+    edited = edited_version(_screen_of(Path(path)))
+    if edited is not None:
+        recipe = edited.with_name(edited.stem + RECIPE_SUFFIX)
+        return [f"![{alt}]({_rel(ctx, edited)})", "",
+                f"*(edited: see `{_rel(ctx, recipe)}`)*", ""]
+    return [f"![{alt}]({_rel(ctx, path)})", ""]
+
+
+def _screen_of(path: Path) -> Path:
+    """The screen figure of a styled one (figures_paper/x.png -> figures/x.png)."""
+    from tarang.figures import STYLE_SPECS
+    parts = list(path.parts)
+    folders = {sp["folder"] for sp in STYLE_SPECS.values()}
+    for i in range(len(parts) - 1, -1, -1):
+        if parts[i] in folders:
+            parts[i] = "figures"
+            return Path(*parts)
+    return path
 
 
 def _enrich_cross_section(ctx, xs: dict) -> dict:

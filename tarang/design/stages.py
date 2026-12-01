@@ -45,9 +45,10 @@ class Context:
         self._media: dict = {}
         from tarang.design import visuals
         try:
-            visuals.configure(cfg.run.figure_formats, cfg.run.figure_dpi,
-                              cfg.run.figure_style, cfg.run.figure_data,
-                              widths=cfg.run.figure_widths_in)
+            from tarang.design.config import figure_styles
+            visuals.configure(cfg.run.figure_formats, cfg.run.figure_dpi, None,
+                              cfg.run.figure_data, widths=cfg.run.figure_widths_in,
+                              styles=[s for s in figure_styles(cfg) if s != "screen"])
         except ValueError as err:
             ui.say(f"  ({err}; using png + pdf)")
         self.stage = ""

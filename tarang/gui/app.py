@@ -100,13 +100,15 @@ def sidebar(root_default: str):
                 st.rerun()
             except Exception as err:                                  # noqa: BLE001
                 st.error(str(err))
-    views = (["Guided design", "All results", "Your measured values"] if run is not None
-             else []) + ["Help"]
+    views = (["Guided design", "All results", "Edit a figure", "Your measured values"]
+             if run is not None else []) + ["Help"]
     if st.session_state.get("mode") not in views:        # e.g. the last design was removed
         st.session_state["mode"] = views[0]
     st.sidebar.radio("View", views, key="mode",
                      help="Guided: one step at a time, with what each step recommends. All "
-                          "results: every stage, figure, table and file at once. Your measured "
+                          "results: every stage, figure, table and file at once. Edit a "
+                          "figure: colours, limits, series, labels and size of one figure, "
+                          "for the report and your paper (the numbers never change). Your measured "
                           "values: losses, Q, coupler loss, film and fibre values from your own "
                           "chips, replacing the assumed ones. Help: getting started, a "
                           "glossary, every cited paper with a link, and this installation.")
@@ -266,7 +268,8 @@ def tab_device(run: Path):
         st.info("Run the 'device' stage (free) for the fibre-to-fibre spectrum and every resonance.")
         return
     from tarang.gui.guided import _figure_cards
-    _figure_cards(run, figs, "device", data.load_config(run).run.figure_style, toc=False)
+    from tarang.design.config import figure_styles
+    _figure_cards(run, figs, "device", figure_styles(data.load_config(run)), toc=False)
     rows = data.read_csv(run / "tables" / "device_resonances.csv")
     st.markdown("**Every resonance** (`tables/device_resonances.csv`)")
     _table(rows, height=320)
@@ -385,6 +388,10 @@ def main():
     if st.session_state.get("mode") == "Your measured values":
         from tarang.gui import measured
         measured.page(run)
+        return
+    if st.session_state.get("mode") == "Edit a figure":
+        from tarang.gui import plot_editor
+        plot_editor.page(run)
         return
     run_panel(run)
     tabs = st.tabs(["Summary", "Whole device", "Figures", "Tables", "Report", "Files", "Settings", "Log"])
