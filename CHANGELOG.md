@@ -7,6 +7,49 @@ breaking changes; they are announced here first).
 
 ## [Unreleased]
 
+### Added (delivery 3: figure styles at once, and the plot editor)
+- **Several figure styles at once:** `[run] figure_styles` (a list: `screen`, `paper`,
+  `custom`, `slides`).
+  - New designs draw screen and paper.
+  - The screen figure is always drawn. Each ticked style is drawn from a copy of the figure
+    as drawn, into its own folder (`figures_paper/`, …), with the same numbers.
+  - The GUI's style select box is now a row of check boxes, and each figure card has a tab
+    per drawn style.
+  - `python -m tarang.figures restyle <design> --style paper slides` redraws into several
+    styles.
+  - The map tools receive the list as `TARANG_FIGURE_STYLES`.
+- **Plot editor** (GUI: **Edit a figure**; `tarang.figures.edit`, `apply_recipe`, `Recipe`).
+  - **What it does:** redraws one kept figure with a recipe of changes to how it looks, with
+    a live preview.
+  - **What a recipe can change:**
+    - the base style, size, dpi and formats;
+    - the text size and panel letters;
+    - the line palette (TARANG's, colour-blind safe, greyscale, matplotlib sets);
+    - the colour map, reversed or not;
+    - per panel: limits, log or linear scales, colour limits, title and axis labels, legend
+      place;
+    - per series: shown or hidden, and its legend name.
+  - **What it writes:** `figures_edited/<name>.png|pdf|svg` and `<name>_edit.json`, the
+    recipe with its source and the series it hid.
+  - **What it never changes:** the numbers, or the kept figure itself.
+  - **Bad recipes** are refused with the reason: limits not finite or reversed, a log axis
+    over non-positive values, an unknown panel, series, palette or colour map.
+  - **Re-apply** (GUI button; `python -m tarang.figures reapply <design>`) draws every saved
+    edit again after a stage ran again. `python -m tarang.figures edit <figure> --recipe
+    <json> [--style paper]` edits one figure from a terminal.
+  - **Unreadable kept figures:** one kept with another matplotlib version that cannot be
+    read says so, with both versions, and says to rerun its stage.
+- **The report uses an edited figure** wherever one was saved, with "(edited: see
+  `figures_edited/<name>_edit.json`)" under it.
+
+### Changed (delivery 3)
+- **`[run] figure_style` (one style) is kept only for design files from before v0.3.0.**
+  Such a file is read as that style beside the screen figure (`"paper"` -> screen and
+  paper; `"screen"` -> screen only), and saving it again writes the same list, so older
+  designs draw exactly what they did. Figure settings are in no stage key.
+- **With styles ticked, the screen figure's numbers** (`_data.csv`, `_meta.json`) are
+  written beside it too, not only in the styled folders.
+
 ### Added (delivery 2: crystals)
 - **Uniaxial crystals with the optic axis along a chip axis**: LiNbO₃ (Zelmon 1997), AlN
   (Pastrňák 1966), 4H-SiC (Wang 2013) and sapphire (Malitson 1972), each with its ordinary

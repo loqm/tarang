@@ -239,6 +239,7 @@ def fast_figures(request, monkeypatch):
     monkeypatch.setitem(visuals.SETTINGS, "formats", ["png"])
     monkeypatch.setitem(visuals.SETTINGS, "dpi", 72)
     monkeypatch.setitem(visuals.SETTINGS, "style", "screen")
+    monkeypatch.setitem(visuals.SETTINGS, "styles", [])
     monkeypatch.setitem(visuals.SETTINGS, "data", False)      # tests of the numbers turn it on
     monkeypatch.setattr(visuals, "configure", lambda *a, **k: None)
     yield

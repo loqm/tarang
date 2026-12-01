@@ -66,7 +66,9 @@ steps of **Guided design**:
    LLE inputs and a benchmark pack for other solvers.
 
 Every **?** beside a box explains it. Each figure says what it shows and why it is there; the
-**Figure style** above the figures redraws them for a paper, your journal or slides, free.
+the **figure style** boxes above the figures draw them for a paper, your journal or slides
+(several at once), free; **Edit a figure** (under View) changes the colours, limits, series,
+labels and size of one figure for the report and your paper, without changing its numbers.
 
 **More:** [User guide]({DOCS}/docs/USER_GUIDE.md) · [README]({DOCS}/Readme.md) ·
 [Changelog]({DOCS}/CHANGELOG.md) · [Validation]({DOCS}/validation/README.md)

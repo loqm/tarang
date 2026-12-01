@@ -254,15 +254,25 @@ def test_figure_cards_and_style_bar_on_screen(tmp_path, kept):
     assert not at.exception, [e.value for e in at.exception]
     texts = " ".join(m.value for m in at.markdown)
     assert "Coupling against gap" in texts and "Why" in texts and "Jump to" not in texts
-    assert len(at.button) == 0                                # screen: nothing to redraw
-    at.selectbox(key=f"figstyle:t:{run}").set_value("paper")
-    at.run()
+    from tarang.design.config import figure_styles
     from tarang.gui import data
-    assert data.load_config(run).run.figure_style == "paper"
-    next(b for b in at.button if b.label == "Redraw 3 figures").click()
+    # v0.3.0: styles are check boxes; a new design has screen and paper ticked
+    assert at.checkbox(key=f"figstyle:screen:t:{run}").disabled        # always drawn
+    assert at.checkbox(key=f"figstyle:paper:t:{run}").value
+    at.checkbox(key=f"figstyle:paper:t:{run}").uncheck()
+    at.run()
+    assert figure_styles(data.load_config(run)) == ["screen"]
+    assert len(at.button) == 0                                # screen only: nothing to redraw
+    at.checkbox(key=f"figstyle:paper:t:{run}").check()
+    at.checkbox(key=f"figstyle:slides:t:{run}").check()
+    at.run()
+    assert figure_styles(data.load_config(run)) == ["screen", "paper", "slides"]
+    next(b for b in at.button if b.label == "Redraw 3 figures in 2 styles").click()
     at.run()
     assert not at.exception, [e.value for e in at.exception]
     assert len(list((run / "figures_paper").glob("*.png"))) == 3
+    assert len(list((run / "figures_slides").glob("*.png"))) == 3
+    assert len(at.tabs) == 9                       # each card: screen, paper and slides tabs
     assert any("Caption" in c.value for c in at.caption)      # the paper caption is shown
 
 

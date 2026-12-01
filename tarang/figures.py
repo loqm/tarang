@@ -12,7 +12,7 @@ files next to it so the figure can be redrawn in any plotting program:
   the package versions, the time, and whatever the caller adds (the settings that made it).
   Maps and images (2-D arrays) go to ``<name>_data.npz`` (x, y, z per panel), listed here.
 
-``SETTINGS["style"]`` (``STYLE_SPECS``):
+``SETTINGS["styles"]``: the styles written besides the screen figure, any of (``STYLE_SPECS``):
 
 * ``"screen"``: as drawn (``figures/``).
 * ``"paper"``: IEEE column widths, 3.5 in for one column of panels and 7.16 in otherwise,
@@ -24,13 +24,19 @@ files next to it so the figure can be redrawn in any plotting program:
 * ``"slides"``: 6 in for one panel column and 12 in otherwise (a 16:9 slide is 13.3 in),
   text 13-18 pt, thick lines, titles kept on the panels (``figures_slides/``).
 
+The screen figure is always written (the GUI and the report show it); each ticked style is
+drawn from a copy of it into its own folder. ``SETTINGS["style"]`` is the first of them
+(``"screen"`` when none), kept for code that reads one style.
+
 Every figure is also kept as drawn, before any styling (``<name>_fig.pickle`` beside the
-screen figure), so ``restyle`` can redraw a whole run in another style later from the same
-data, with no simulation.
+screen figure), so ``restyle`` can redraw a whole run in other styles later from the same
+data, and ``edit`` can redraw one figure with a recipe of changes to how it looks (colours,
+limits, series shown, labels, size: ``Recipe``), both with no simulation.
 
 The settings travel to the dispersion-mapping tools, which run as separate processes,
 through the environment variables ``TARANG_FIGURE_FORMATS``, ``TARANG_FIGURE_DPI``,
-``TARANG_FIGURE_STYLE``, ``TARANG_FIGURE_WIDTHS`` and ``TARANG_FIGURE_DATA``.
+``TARANG_FIGURE_STYLES`` (``TARANG_FIGURE_STYLE``, one style, is still read),
+``TARANG_FIGURE_WIDTHS`` and ``TARANG_FIGURE_DATA``.
 """
 from __future__ import annotations
 
@@ -68,13 +74,24 @@ def _env_widths() -> tuple[float, float]:
         return ONE_COLUMN_IN, TWO_COLUMN_IN
 
 
+def _env_styles() -> list[str]:
+    """The styles besides the screen figure: TARANG_FIGURE_STYLES (a list), else the older
+    TARANG_FIGURE_STYLE (one style)."""
+    many = _env_list("TARANG_FIGURE_STYLES", [])
+    if not many:
+        one = (os.environ.get("TARANG_FIGURE_STYLE", "screen") or "screen").strip().lower()
+        many = [one]
+    return [s for s in dict.fromkeys(many) if s in STYLES and s != "screen"]
+
+
 SETTINGS: dict = {
     "formats": _env_list("TARANG_FIGURE_FORMATS", ["png"]),
     "dpi": int(os.environ.get("TARANG_FIGURE_DPI", "0") or 0) or 300,
-    "style": os.environ.get("TARANG_FIGURE_STYLE", "screen") or "screen",
+    "styles": _env_styles(),
     "data": os.environ.get("TARANG_FIGURE_DATA", "1") != "0",
     "widths": _env_widths(),
 }
+SETTINGS["style"] = SETTINGS["styles"][0] if SETTINGS["styles"] else "screen"
 
 #: text sizes by role in the paper style (pt): IEEE asks for 8-10 pt in figures; ticks and
 #: legends may go to 7 pt where a panel is crowded
@@ -112,8 +129,24 @@ def spec(style: Optional[str] = None) -> Optional[dict]:
     return sp
 
 
-def configure(formats=None, dpi=None, style=None, data=None, widths=None) -> None:
-    """Set what ``save`` writes (``env()`` hands it to the tools this process starts)."""
+def normalise_styles(styles) -> list[str]:
+    """The styles to draw besides the screen figure, in ``STYLES`` order, without repeats:
+    'paper' -> ['paper']; ['screen', 'slides', 'paper'] -> ['paper', 'slides']. Raises for an
+    unknown style."""
+    if isinstance(styles, str):
+        styles = [styles]
+    got = [str(s).strip().lower() for s in (styles or [])]
+    bad = sorted(set(got) - set(STYLES))
+    if bad:
+        raise ValueError(f"unknown figure style(s) {bad}; use {', '.join(STYLES)}")
+    return [s for s in STYLES if s in got and s != "screen"]
+
+
+def configure(formats=None, dpi=None, style=None, data=None, widths=None,
+              styles=None) -> None:
+    """Set what ``save`` writes (``env()`` hands it to the tools this process starts).
+    ``styles``: the styles drawn besides the screen figure (a list); ``style``: one style,
+    as before (the same as ``styles=[style]``)."""
     if formats:
         fm = [str(f).lower().lstrip(".") for f in formats]
         bad = set(fm) - set(FORMATS)
@@ -122,10 +155,13 @@ def configure(formats=None, dpi=None, style=None, data=None, widths=None) -> Non
         SETTINGS["formats"] = fm
     if dpi:
         SETTINGS["dpi"] = int(dpi)
-    if style is not None:
+    if style is not None and styles is None:
         if style not in STYLES:
             raise ValueError(f"unknown figure style {style!r}; use one of {', '.join(STYLES)}")
-        SETTINGS["style"] = style
+        styles = [style]
+    if styles is not None:
+        SETTINGS["styles"] = normalise_styles(styles)
+        SETTINGS["style"] = SETTINGS["styles"][0] if SETTINGS["styles"] else "screen"
     if data is not None:
         SETTINGS["data"] = bool(data)
     if widths is not None:
@@ -140,6 +176,7 @@ def env() -> dict:
     """The settings as environment variables, for a tool started as a separate process."""
     return dict(TARANG_FIGURE_FORMATS=",".join(SETTINGS["formats"]),
                 TARANG_FIGURE_DPI=str(SETTINGS["dpi"]), TARANG_FIGURE_STYLE=SETTINGS["style"],
+                TARANG_FIGURE_STYLES=",".join(SETTINGS["styles"]) or "screen",
                 TARANG_FIGURE_WIDTHS=",".join(f"{w:g}" for w in SETTINGS["widths"]),
                 TARANG_FIGURE_DATA="1" if SETTINGS["data"] else "0")
 
@@ -854,18 +891,25 @@ def sources(root: Path) -> list[Path]:
                   if not styled & set(p.relative_to(root).parts[:-1]))
 
 
-def restyle(root: Path, style: str, formats=None, dpi=None, widths=None,
+def restyle(root: Path, style, formats=None, dpi=None, widths=None,
             notes: Optional[list] = None) -> list[Path]:
     """Redraw every figure kept under ``root`` in ``style`` (no simulation: from the figures
-    as drawn, with the same numbers); returns the files written. ``screen`` redraws the
-    screen figures themselves. The kept figures are pickles, and loading a pickle runs
+    as drawn, with the same numbers); returns the files written (one png per figure and
+    style). ``style`` may be a list of styles: each goes to its own folder. ``screen`` redraws
+    the screen figures themselves. The kept figures are pickles, and loading a pickle runs
     code: use it on folders you made yourself."""
+    if not isinstance(style, str):
+        out: list[Path] = []
+        for s in list(dict.fromkeys(style)):
+            out += restyle(root, s, formats=formats, dpi=dpi, widths=widths, notes=notes)
+        return out
     import pickle
     import matplotlib.pyplot as plt
     if style not in STYLES:
         raise ValueError(f"unknown figure style {style!r}; use one of {', '.join(STYLES)}")
     old = dict(SETTINGS)
-    configure(formats=formats, dpi=dpi, style=style, widths=widths)
+    configure(formats=formats, dpi=dpi, widths=widths,
+              styles=[] if style == "screen" else [style])
     out = []
     try:
         for src in sources(root):
@@ -891,34 +935,18 @@ def restyle(root: Path, style: str, formats=None, dpi=None, widths=None,
     return out
 
 
-def save(fig, path: Path, meta: Optional[dict] = None, notes: Optional[list] = None,
-         close: bool = True, layout: bool = True, keep: bool = True) -> Path:
-    """Write ``fig`` in every format (and its data); returns the png path (or the first).
-    ``layout=False`` keeps the figure's own layout (a style always re-lays it out after
-    resizing). ``keep``: also keep the figure as drawn (``keep_source``, with the data on)."""
-    path = Path(path)
-    style = SETTINGS["style"]
-    paper = style != "screen"
-    if keep and SETTINGS["data"]:
-        if not layout:
-            fig._tarang_layout = False                        # restyle keeps it as well
-        keep_source(fig, path)
-    if getattr(fig, "_tarang_layout", True) is False:
-        layout = False
-    if paper:
-        if keep:                       # the screen figure too: the GUI and the report show it
-            screen = path.with_suffix(".png")
-            screen.parent.mkdir(parents=True, exist_ok=True)
-            if layout:
-                _layout(fig)
-            _write(fig, screen, notes, dpi=SETTINGS["dpi"], bbox_inches="tight", pad_inches=0.03)
-        path = paper_path(path, style)
-        caption = to_style(fig, style)
-        if caption:
-            meta = dict(meta or {}, caption=caption)
-    path.parent.mkdir(parents=True, exist_ok=True)
-    if layout and not paper:                                  # to_paper lays the figure out
-        _layout(fig)
+def styles_now() -> list[str]:
+    """The styles ``save`` draws besides the screen figure. ``SETTINGS["style"]`` wins when
+    code set it alone (one style, as before v0.3.0): 'screen' then means none."""
+    many = list(SETTINGS.get("styles") or [])
+    one = SETTINGS.get("style", "screen")
+    if many and many[0] == one:
+        return many
+    return [] if one == "screen" else [one]
+
+
+def _write_files(fig, path: Path, meta, notes, style: str) -> Path:
+    """Every format of ``fig`` at ``path`` (and its numbers, with the data on); the png."""
     out = None
     for fmt in SETTINGS["formats"]:
         target = path.with_suffix("." + fmt)
@@ -928,34 +956,704 @@ def save(fig, path: Path, meta: Optional[dict] = None, notes: Optional[list] = N
         if fmt == "png" or out is None:
             out = written
     if SETTINGS["data"]:
+        old = SETTINGS.get("style")
+        SETTINGS["style"] = style                             # recorded in the JSON
         try:
             write_data(fig, path, meta)
         except Exception as err:                              # noqa: BLE001
             if notes is not None:
                 notes.append(f"numbers of {path.name} not saved: {type(err).__name__}: {err}")
+        finally:
+            SETTINGS["style"] = old
+    return out
+
+
+def save(fig, path: Path, meta: Optional[dict] = None, notes: Optional[list] = None,
+         close: bool = True, layout: bool = True, keep: bool = True) -> Path:
+    """Write ``fig`` in every format (and its data); returns the png path (or the first).
+
+    With styles ticked (``styles_now``), the screen figure is written too (with ``keep``:
+    the GUI and the report show it) and each style is drawn into its own folder
+    (``paper_path``) from a copy of the figure as drawn, so the styles do not affect each
+    other. ``layout=False`` keeps the figure's own layout (a style always re-lays it out after
+    resizing). ``keep``: also keep the figure as drawn (``keep_source``, with the data on)."""
+    import pickle
+    path = Path(path)
+    styles = styles_now()
+    blob = None
+    if keep and SETTINGS["data"]:
+        if not layout:
+            fig._tarang_layout = False                        # restyle keeps it as well
+        keep_source(fig, path)
+    if getattr(fig, "_tarang_layout", True) is False:
+        layout = False
+    if len(styles) > 1:
+        try:
+            blob = pickle.dumps(fig)              # each style starts from the figure as drawn
+        except Exception:                                     # noqa: BLE001
+            _fix_tick_functions(fig)
+            try:
+                blob = pickle.dumps(fig)
+            except Exception:                                 # noqa: BLE001
+                styles = styles[:1]
+                if notes is not None:
+                    notes.append(f"{path.name}: cannot be copied, so drawn in the "
+                                 f"{styles[0]} style only")
+    out = None
+    if not styles or keep:                   # the screen figure: the GUI and the report show it
+        if styles:
+            screen = path.with_suffix(".png")
+            screen.parent.mkdir(parents=True, exist_ok=True)
+            if layout:
+                _layout(fig)
+            out = _write(fig, screen, notes, dpi=SETTINGS["dpi"], bbox_inches="tight",
+                         pad_inches=0.03)
+            if SETTINGS["data"]:             # its numbers beside it, as for the screen style
+                old = SETTINGS.get("style")
+                SETTINGS["style"] = "screen"
+                try:
+                    write_data(fig, path, meta)
+                except Exception as err:                      # noqa: BLE001
+                    if notes is not None:
+                        notes.append(f"numbers of {path.name} not saved: "
+                                     f"{type(err).__name__}: {err}")
+                finally:
+                    SETTINGS["style"] = old
+        else:
+            path.parent.mkdir(parents=True, exist_ok=True)
+            if layout:
+                _layout(fig)
+            out = _write_files(fig, path, meta, notes, "screen")
+    for i, style in enumerate(styles):
+        f = fig if (blob is None or i == len(styles) - 1) else pickle.loads(blob)
+        if f.canvas is None or not hasattr(f.canvas, "get_renderer"):
+            from matplotlib.backends.backend_agg import FigureCanvasAgg
+            FigureCanvasAgg(f)
+        target = paper_path(path, style)
+        target.parent.mkdir(parents=True, exist_ok=True)
+        caption = to_style(f, style)
+        m = dict(meta or {}, caption=caption) if caption else meta
+        written = _write_files(f, target, m, notes, style)
+        if i == 0:
+            out = written                    # as before v0.3.0: the (first) styled figure
+        if f is not fig:
+            import matplotlib.pyplot as plt
+            plt.close(f)
     if close:
         import matplotlib.pyplot as plt
         plt.close(fig)
     return out
 
 
+# ---------------------------------------------------------------------------- editing
+#: line palettes the editor offers ("" keeps the figure's own colours)
+PALETTES = {
+    "tarang": ["#1f77b4", "#d62728", "#2ca02c", "#ff7f0e", "#9467bd", "#8c564b", "#e377c2",
+               "#7f7f7f"],
+    "colour-blind safe": ["#0072B2", "#D55E00", "#009E73", "#CC79A7", "#E69F00", "#56B4E9",
+                          "#F0E442", "#000000"],                      # Okabe and Ito (2008)
+    "greyscale": ["#000000", "#555555", "#888888", "#aaaaaa", "#333333", "#777777"],
+    "tab10": "tab10", "Set1": "Set1", "Dark2": "Dark2",
+}
+#: colour maps the editor offers for maps and coloured points (RdBu: signed quantities)
+CMAPS = ("viridis", "cividis", "magma", "inferno", "plasma", "RdBu", "coolwarm", "Greys")
+LEGEND_LOCS = ("best", "upper right", "upper left", "lower left", "lower right", "center right",
+               "center left", "upper center", "lower center", "none")
+EDIT_FOLDER = "figures_edited"
+RECIPE_SUFFIX = "_edit.json"
+#: what a panel edit may set
+PANEL_KEYS = ("xlim", "ylim", "clim", "xscale", "yscale", "title", "xlabel", "ylabel",
+              "legend_loc")
+
+
+class RecipeError(ValueError):
+    """A recipe that cannot be applied, with the reason in words."""
+
+
+def _recipe_defaults() -> dict:
+    return dict(base_style="screen", palette="", cmap="", cmap_reverse=False, panels={},
+                hidden_series=[], hidden_panels=[], rename=[], font_scale=1.0, letters=None,
+                size_in=None, dpi=None, formats=["png"])
+
+
+class Recipe(dict):
+    """How to redraw one kept figure: only its look, never its numbers.
+
+    * ``base_style``: the style the edits sit on (screen, paper, custom, slides);
+    * ``palette``: colours of the named series (a ``PALETTES`` name, "" keeps them;
+      unnamed guide lines keep theirs); ``cmap`` and
+      ``cmap_reverse``: the colour map of maps and coloured points ("" keeps it);
+    * ``panels``: per panel number (as a string, from 0, as in the data CSV): ``xlim``,
+      ``ylim``, ``clim`` ([min, max]), ``xscale``/``yscale`` (linear or log), ``title``,
+      ``xlabel``, ``ylabel``, ``legend_loc`` (a ``LEGEND_LOCS`` name; "none" hides it);
+    * ``hidden_series``: [[panel, series name], ...] drawn invisible and left out of the
+      legend; ``hidden_panels``: panel numbers left out; ``rename``: [[panel, old, new], ...]
+      legend names;
+    * ``font_scale`` (every text x this), ``letters`` (panel letters on/off; None keeps),
+      ``size_in`` ([width, height] in inches; None keeps), ``dpi`` (png; None: the design's),
+      ``formats`` (png, pdf, svg).
+
+    Saved as ``<name>_edit.json`` beside the edited figure (``save_recipe``), with the kept
+    figure it came from, so the same edits can be applied again after the stage runs again
+    (``reapply``)."""
+
+    def __init__(self, *args, **kw):
+        super().__init__(_recipe_defaults())
+        self.update(*args, **kw)
+
+    def __getattr__(self, k):
+        try:
+            return self[k]
+        except KeyError as e:
+            raise AttributeError(k) from e
+
+
+def _finite_pair(v, what: str) -> list[float]:
+    try:
+        a, b = (float(x) for x in v)
+    except (TypeError, ValueError):
+        raise RecipeError(f"{what}: give two numbers [min, max], not {v!r}") from None
+    if not (math.isfinite(a) and math.isfinite(b)):
+        raise RecipeError(f"{what}: {a:g}, {b:g} is not finite")
+    if not a < b:
+        raise RecipeError(f"{what}: the minimum {a:g} must be below the maximum {b:g}")
+    return [a, b]
+
+
+def validate_recipe(recipe) -> "Recipe":
+    """The recipe checked and with defaults filled in; ``RecipeError`` names the first
+    problem (limits finite with min < max, a log scale only with positive limits, known
+    palette, colour map, legend place, formats and style, sensible size and dpi)."""
+    r = Recipe(recipe or {})
+    unknown = set(r) - set(_recipe_defaults()) - {"source", "made", "versions", "hidden",
+                                                   "note"}
+    if unknown:
+        raise RecipeError(f"unknown recipe field(s) {sorted(unknown)}")
+    if r.base_style not in STYLES:
+        raise RecipeError(f"base_style {r.base_style!r}: one of {', '.join(STYLES)}")
+    if r.palette and r.palette not in PALETTES:
+        raise RecipeError(f"palette {r.palette!r}: one of {', '.join(PALETTES)}")
+    if r.cmap:
+        import matplotlib
+        if r.cmap not in matplotlib.colormaps:
+            raise RecipeError(f"colour map {r.cmap!r} is not a matplotlib colour map")
+    fm = [str(f).lower().lstrip(".") for f in (r.formats or ["png"])]
+    if set(fm) - set(FORMATS) or not fm:
+        raise RecipeError(f"formats {r.formats!r}: any of {', '.join(FORMATS)}")
+    r["formats"] = fm
+    if r.dpi is not None and not (50 <= int(r.dpi) <= 1200):
+        raise RecipeError(f"dpi {r.dpi}: 50 to 1200")
+    if r.size_in is not None:
+        try:
+            w, h = (float(x) for x in r.size_in)
+        except (TypeError, ValueError):
+            raise RecipeError(f"size_in: [width, height] in inches, not {r.size_in!r}") from None
+        if not (1.0 <= w <= 20.0 and 0.8 <= h <= 20.0):
+            raise RecipeError(f"size_in {w:g} x {h:g} in: width 1-20 in, height 0.8-20 in")
+        r["size_in"] = [w, h]
+    if not (0.4 <= float(r.font_scale) <= 3.0):
+        raise RecipeError(f"font_scale {r.font_scale}: 0.4 to 3")
+    panels = {}
+    for k, pe in dict(r.panels or {}).items():
+        try:
+            i = int(k)
+        except (TypeError, ValueError):
+            raise RecipeError(f"panels: {k!r} is not a panel number") from None
+        pe = dict(pe or {})
+        bad = set(pe) - set(PANEL_KEYS)
+        if bad:
+            raise RecipeError(f"panel {i}: unknown edit(s) {sorted(bad)}")
+        for lim in ("xlim", "ylim", "clim"):
+            if pe.get(lim) is not None:
+                pe[lim] = _finite_pair(pe[lim], f"panel {i} {lim}")
+        for ax in "xy":
+            sc = pe.get(f"{ax}scale")
+            if sc is not None and sc not in ("linear", "log"):
+                raise RecipeError(f"panel {i} {ax}scale {sc!r}: linear or log")
+            if sc == "log" and pe.get(f"{ax}lim") is not None and pe[f"{ax}lim"][0] <= 0:
+                raise RecipeError(f"panel {i}: a log {ax} axis needs positive limits, not "
+                                  f"{pe[f'{ax}lim'][0]:g}")
+        if pe.get("legend_loc") is not None and pe["legend_loc"] not in LEGEND_LOCS:
+            raise RecipeError(f"panel {i} legend_loc {pe['legend_loc']!r}: one of "
+                              f"{', '.join(LEGEND_LOCS)}")
+        panels[str(i)] = pe
+    r["panels"] = panels
+    try:
+        r["hidden_series"] = [[int(a), str(b)] for a, b in (r.hidden_series or [])]
+        r["rename"] = [[int(a), str(b), str(c)] for a, b, c in (r.rename or [])]
+        r["hidden_panels"] = sorted({int(x) for x in (r.hidden_panels or [])})
+    except (TypeError, ValueError):
+        raise RecipeError("hidden_series [[panel, name], ...], rename [[panel, old, new], "
+                          "...] and hidden_panels [numbers]") from None
+    return r
+
+
+def _series(ax) -> list[tuple[str, list]]:
+    """The panel's series as [(name, [artists])], named as in the data CSV (``extract``):
+    errorbars, bars, lines, point sets and maps, in that order."""
+    from matplotlib.collections import PathCollection, QuadMesh
+    from matplotlib.container import BarContainer, ErrorbarContainer
+    out: list = []
+    in_err: set = set()
+    for c in ax.containers:
+        if isinstance(c, ErrorbarContainer):
+            line, caps, bars = c.lines
+            if line is not None:
+                in_err.add(id(line))
+            lab = c.get_label()
+            lab = lab if lab and not lab.startswith("_") else f"errorbar {len(out)}"
+            out.append((lab, [a for a in [line, *caps, *bars] if a is not None]))
+        elif isinstance(c, BarContainer):
+            lab = c.get_label()
+            lab = lab if lab and not lab.startswith("_") else f"bars {len(out)}"
+            out.append((lab, list(c.patches)))
+    for j, line in enumerate(ax.get_lines()):
+        if id(line) in in_err:
+            continue
+        lab = line.get_label()
+        out.append((lab if lab and not lab.startswith("_") else f"line {j}", [line]))
+    for j, col in enumerate(ax.collections):
+        if isinstance(col, (PathCollection, QuadMesh)):
+            lab = col.get_label()
+            lab = lab if lab and not lab.startswith("_") else f"set {j}"
+            out.append((lab + (" (map)" if isinstance(col, QuadMesh) else ""), [col]))
+    return out
+
+
+def _mappables(ax) -> list:
+    """Maps, images and coloured point sets of a panel (what a colour map acts on)."""
+    from matplotlib.collections import PathCollection, QuadMesh
+    out = [im for im in ax.images if getattr(im.get_array(), "ndim", 0) == 2]
+    for col in ax.collections:
+        if isinstance(col, QuadMesh) or (isinstance(col, PathCollection)
+                                          and col.get_array() is not None):
+            out.append(col)
+    return out
+
+
+def list_panels(fig) -> list[dict]:
+    """What the editor can change, per panel (numbered as in the data CSV): its title,
+    labels, limits, scales, colour limits (maps), legend and series."""
+    out = []
+    for i, ax in enumerate(_panels(fig)):
+        maps = _mappables(ax)
+        clim = None
+        if maps:
+            lo, hi = maps[0].get_clim()
+            clim = [float(lo), float(hi)] if lo is not None and hi is not None else None
+        leg = ax.get_legend()
+        out.append(dict(panel=i, title=ax.get_title(), xlabel=ax.get_xlabel(),
+                        ylabel=ax.get_ylabel(), xlim=[float(v) for v in ax.get_xlim()],
+                        ylim=[float(v) for v in ax.get_ylim()], xscale=ax.get_xscale(),
+                        yscale=ax.get_yscale(), clim=clim, has_map=bool(maps),
+                        legend=leg is not None,
+                        series=[n for n, arts in _series(ax)
+                                if any(a.get_visible() for a in arts)]))
+    return out
+
+
+def list_series(fig) -> list[tuple[int, str]]:
+    """Every (panel, series name) of a figure, named as in its data CSV."""
+    return [(p["panel"], s) for p in list_panels(fig) for s in p["series"]]
+
+
+def _palette_colours(name: str) -> list:
+    import matplotlib
+    pal = PALETTES[name]
+    if isinstance(pal, str):
+        cm = matplotlib.colormaps[pal]
+        return [cm(k) for k in range(getattr(cm, "N", 10))]
+    return list(pal)
+
+
+def _rebuild_legend(ax, loc=None) -> None:
+    """The panel's legend again with what is shown (hidden series out, new names and colours
+    in), where it was, or at ``loc`` ("none" hides it)."""
+    leg = ax.get_legend()
+    if loc == "none":
+        if leg is not None:
+            leg.set_visible(False)
+        return
+    handles, labels = ax.get_legend_handles_labels()       # labels starting "_" are left out
+    if not handles:
+        if leg is not None:
+            leg.set_visible(False)
+        return
+    kw: dict = {}
+    if leg is not None:
+        if leg.get_texts():
+            kw["fontsize"] = leg.get_texts()[0].get_fontsize()
+        kw["frameon"] = leg.get_frame_on()
+        kw["ncols"] = getattr(leg, "_ncols", 1)
+        if loc is None:
+            kw["loc"] = leg._loc
+            if getattr(leg, "_bbox_to_anchor", None) is not None:
+                # where it was, in the panel's own coordinates (a legend placed under the
+                # panel by the paper style is anchored with an offset in points: carried
+                # over as it is, it would land far outside the figure)
+                bb = leg.get_bbox_to_anchor()
+                inv = ax.transAxes.inverted()
+                (x0, y0), (x1, y1) = inv.transform([(bb.x0, bb.y0), (bb.x1, bb.y1)])
+                kw["bbox_to_anchor"] = (x0, y0, x1 - x0, y1 - y0)
+                kw["bbox_transform"] = ax.transAxes
+    if loc is not None:
+        kw["loc"] = loc
+    ax.legend(handles, labels, **kw)
+
+
+def apply_recipe(fig, recipe) -> dict:
+    """Apply a recipe's edits to a figure (already in its base style); returns what was
+    done ({"hidden": [...], "renamed": [...]}). Only the look changes: the data of every
+    series stays as it is. Raises ``RecipeError`` for an edit that does not fit this figure
+    (a panel or series it does not have, a log axis over data that is not positive)."""
+    import numpy as np
+    r = validate_recipe(recipe)
+    panels = _panels(fig)
+    n = len(panels)
+    done: dict = dict(hidden=[], renamed=[])
+
+    def panel(i, what):
+        if not 0 <= int(i) < n:
+            raise RecipeError(f"{what}: this figure has panels 0-{n - 1}, not {i}")
+        return panels[int(i)]
+    for i, name in r.hidden_series:
+        ax = panel(i, f"hidden series {name!r}")
+        arts = dict(_series(ax)).get(name)
+        if arts is None:
+            raise RecipeError(f"panel {i} has no series {name!r} (it has "
+                              f"{', '.join(repr(s) for s, _ in _series(ax)) or 'none'})")
+        for a in arts:
+            a.set_visible(False)
+            if hasattr(a, "set_label"):
+                a.set_label("_hidden_" + name)
+        for c in ax.containers:                 # error bars and bar sets: their legend entry
+            if c.get_label() == name:
+                c.set_label("_hidden_" + name)
+        done["hidden"].append([int(i), name])
+    for i, old, new in r.rename:
+        ax = panel(i, f"rename {old!r}")
+        arts = dict(_series(ax)).get(old)
+        if arts is None:
+            raise RecipeError(f"panel {i} has no series {old!r} to rename")
+        for a in arts[:1]:
+            a.set_label(new)
+        for c in ax.containers:
+            if c.get_label() == old:
+                c.set_label(new)
+        done["renamed"].append([int(i), old, new])
+    if r.palette:
+        cols = _palette_colours(r.palette)
+        for ax in panels:
+            k = 0
+            for name, arts in _series(ax):
+                if name.endswith("(map)") or not any(a.get_visible() for a in arts):
+                    continue
+                cont = [c for c in ax.containers if c.get_label() == name]
+                own = (cont[0] if cont else arts[0]).get_label() if arts else ""
+                if not own or own.startswith("_"):
+                    continue                  # an unnamed guide (a marker line): as drawn
+                c = cols[k % len(cols)]
+                for a in arts:
+                    if hasattr(a, "get_array") and a.get_array() is not None:
+                        continue                      # coloured by value: the colour map's
+                    if hasattr(a, "set_color"):
+                        a.set_color(c)
+                    elif hasattr(a, "set_facecolor"):
+                        a.set_facecolor(c)
+                k += 1
+    if r.cmap or r.cmap_reverse:
+        import matplotlib
+        for ax in panels:
+            for m in _mappables(ax):
+                base = r.cmap or m.get_cmap().name
+                if r.cmap_reverse:
+                    base = base[:-2] if base.endswith("_r") else base + "_r"
+                m.set_cmap(matplotlib.colormaps[base])
+    for k, pe in r.panels.items():
+        ax = panel(k, "panel edit")
+        for axis in "xy":
+            sc = pe.get(f"{axis}scale")
+            if sc == "log":
+                xy = [ln.get_xydata() for ln in ax.get_lines() if ln.get_visible()]
+                col = 0 if axis == "x" else 1
+                vals = np.concatenate([np.asarray(a, float)[:, col] for a in xy if len(a)]) \
+                    if xy else np.array([])
+                vals = vals[np.isfinite(vals)]
+                lim = pe.get(f"{axis}lim")
+                if (lim is None and len(vals) and np.all(vals <= 0)):
+                    raise RecipeError(f"panel {k}: a log {axis} axis needs positive values; "
+                                      f"this panel's are all at or below zero")
+            if sc:
+                getattr(ax, f"set_{axis}scale")(sc)
+            if pe.get(f"{axis}lim") is not None:
+                getattr(ax, f"set_{axis}lim")(*pe[f"{axis}lim"])
+        if pe.get("clim") is not None:
+            ms = _mappables(ax)
+            if not ms:
+                raise RecipeError(f"panel {k} has no map or coloured points for colour limits")
+            for m in ms:
+                m.set_clim(*pe["clim"])
+        for what in ("title", "xlabel", "ylabel"):
+            if pe.get(what) is not None:
+                getattr(ax, f"set_{what}")(pe[what])
+    changed = bool(done["hidden"] or done["renamed"] or r.palette)
+    for idx, ax in enumerate(panels):       # legends: shown series, new names, new places
+        loc = r.panels.get(str(idx), {}).get("legend_loc")
+        if loc is not None:
+            _rebuild_legend(ax, loc)
+        elif changed and ax.get_legend() is not None:
+            _rebuild_legend(ax, None)
+    for i in r.hidden_panels:
+        ax = panel(i, "hidden panel")
+        ax.set_visible(False)
+        for c in list(fig.axes):            # its colour bar goes with it
+            cb = getattr(c, "_colorbar", None)
+            if cb is not None and getattr(cb.mappable, "axes", None) is ax:
+                c.set_visible(False)
+    if r.letters is not None:
+        lettered = [t for ax in fig.axes for t in ax.texts if t.get_gid() == "tarang-letter"]
+        if r.letters is False:
+            for t in lettered:
+                t.set_visible(False)
+        elif not lettered:
+            shown = [ax for ax in panels if ax.get_visible()]
+            for i, ax in enumerate(shown):
+                if len(shown) > 1:
+                    ax.annotate(_letter(i), xy=(0, 1), xycoords="axes fraction",
+                                xytext=(-2, 4), textcoords="offset points", ha="right",
+                                va="bottom", fontweight="bold", gid="tarang-letter",
+                                annotation_clip=False)
+    if float(r.font_scale) != 1.0:
+        from matplotlib.text import Text
+        for ax in fig.axes:
+            fs = ax.xaxis.get_ticklabels()[0].get_fontsize() if ax.xaxis.get_ticklabels() else 8
+            ax.tick_params(labelsize=fs * float(r.font_scale))
+        for txt in fig.findobj(Text):
+            txt.set_fontsize(txt.get_fontsize() * float(r.font_scale))
+    if r.size_in is not None:
+        fig.set_size_inches(*r.size_in)
+    if r.hidden_panels or r.size_in is not None or float(r.font_scale) != 1.0 or done["hidden"]:
+        _layout(fig)
+    return done
+
+
+def edited_path(path) -> Path:
+    """Where the edited version of a figure goes: ``figures_edited/`` instead of
+    ``figures/`` (a figure outside a figures folder: an ``edited/`` folder beside it)."""
+    parts = list(Path(path).parts)
+    for i in range(len(parts) - 1, -1, -1):
+        if parts[i] == "figures":
+            parts[i] = EDIT_FOLDER
+            return Path(*parts)
+    return Path(path).parent / "edited" / Path(path).name
+
+
+def source_of(path) -> Path:
+    """The kept figure (``<name>_fig.pickle``) of a screen figure, or the path itself when it
+    is already a kept figure."""
+    p = Path(path)
+    if p.name.endswith(SOURCE_SUFFIX):
+        return p
+    return p.with_name(p.stem + SOURCE_SUFFIX)
+
+
+def load_kept(src) -> "object":
+    """A kept figure, ready to draw. A figure kept by a different matplotlib version may not
+    load: the error says which versions, and that running its stage again (locally, free
+    for local stages) keeps it anew. Loading a pickle runs code: only for design folders you
+    made yourself."""
+    import pickle
+    src = Path(src)
+    try:
+        fig = pickle.loads(src.read_bytes())
+    except Exception as err:                                  # noqa: BLE001
+        made = "?"
+        meta = src.with_name(src.name[:-len(SOURCE_SUFFIX)] + "_meta.json")
+        try:
+            made = json.loads(meta.read_text(encoding="utf-8"))["versions"]["matplotlib"]
+        except Exception:                                     # noqa: BLE001
+            pass
+        import matplotlib
+        raise RecipeError(f"{src.name} could not be read ({type(err).__name__}): kept with "
+                          f"matplotlib {made}, this is {matplotlib.__version__}. Run its stage "
+                          "again to keep the figure anew.") from err
+    if fig.canvas is None or not hasattr(fig.canvas, "get_renderer"):
+        from matplotlib.backends.backend_agg import FigureCanvasAgg
+        FigureCanvasAgg(fig)
+    return fig
+
+
+def _styled_kept(src, recipe: "Recipe"):
+    """The kept figure in the recipe's base style, as ``restyle`` would draw it."""
+    old = dict(SETTINGS)
+    try:
+        if recipe.base_style != "screen":
+            SETTINGS["styles"] = [recipe.base_style]
+            SETTINGS["style"] = recipe.base_style
+        fig = load_kept(src)
+        if recipe.base_style == "screen":
+            if getattr(fig, "_tarang_layout", True) is not False:
+                _layout(fig)
+        else:
+            to_style(fig, recipe.base_style)
+        return fig
+    finally:
+        SETTINGS.clear()
+        SETTINGS.update(old)
+
+
+def _tight_kw(fig) -> dict:
+    """bbox_inches="tight" unless something lies far outside the figure (then the tight box
+    would be huge, and so would the image): the figure's own size."""
+    try:
+        r = fig.canvas.get_renderer()
+        bb = fig.get_tightbbox(r)
+        w, h = fig.get_size_inches()
+        if bb is not None and (bb.width > 3 * w or bb.height > 3 * h):
+            return dict(bbox_inches=None)
+    except Exception:                                         # noqa: BLE001
+        pass
+    return dict(bbox_inches="tight", pad_inches=0.03)
+
+
+def render(src, recipe=None, dpi: int = 110) -> bytes:
+    """The edited figure as PNG bytes (the editor's live preview); nothing is written."""
+    import io
+    import matplotlib.pyplot as plt
+    r = validate_recipe(recipe)
+    fig = _styled_kept(src, r)
+    try:
+        apply_recipe(fig, r)
+        buf = io.BytesIO()
+        fig.savefig(buf, format="png", dpi=dpi, **_tight_kw(fig))
+        return buf.getvalue()
+    finally:
+        plt.close(fig)
+
+
+def edit(src, recipe=None, out=None, notes: Optional[list] = None) -> list[Path]:
+    """Redraw a kept figure with a recipe and save it: ``figures_edited/<name>.<format>`` for
+    each of the recipe's formats and ``<name>_edit.json`` (the recipe, with the kept figure
+    it came from, what it hid and the versions). The kept figure is never changed. ``src``:
+    the kept figure or its screen png; ``out``: the png path to write (default
+    ``edited_path``). Returns the files written."""
+    import matplotlib.pyplot as plt
+    src = source_of(src)
+    if not src.exists():
+        raise RecipeError(f"no kept figure {src.name}: figures are kept from TARANG v0.2.0 "
+                          "on (run its stage again)")
+    r = validate_recipe(recipe)
+    screen = src.with_name(src.name[:-len(SOURCE_SUFFIX)] + ".png")
+    target = Path(out) if out else edited_path(screen)
+    target.parent.mkdir(parents=True, exist_ok=True)
+    fig = _styled_kept(src, r)
+    written = []
+    try:
+        done = apply_recipe(fig, r)
+        for fmt in r.formats:
+            kw = {"dpi": int(r.dpi or SETTINGS["dpi"])} if fmt == "png" else {}
+            written.append(_write(fig, target.with_suffix("." + fmt), notes,
+                                  **_tight_kw(fig), **kw))
+    finally:
+        plt.close(fig)
+    rec = dict(r)
+    try:
+        rel = os.path.relpath(src, target.parent)
+    except ValueError:
+        rel = str(src)
+    rec.update(source=Path(rel).as_posix(), hidden=done["hidden"],
+               made=dt.datetime.now().isoformat(timespec="seconds"), versions=versions(),
+               note="Edits change how the figure looks, never its numbers: the numbers are "
+                    "the kept figure's (its _data.csv beside the screen figure). 'hidden' "
+                    "lists the series left out of this version.")
+    js = target.with_name(target.stem + RECIPE_SUFFIX)
+    js.write_text(json.dumps(rec, indent=1), encoding="utf-8")
+    written.append(js)
+    return written
+
+
+def load_recipe(path) -> "Recipe":
+    """A saved recipe (``<name>_edit.json``), checked."""
+    rec = json.loads(Path(path).read_text(encoding="utf-8"))
+    return validate_recipe(rec)
+
+
+def recipes(root) -> list[Path]:
+    """Every saved recipe under ``root``."""
+    return sorted(Path(root).rglob("*" + RECIPE_SUFFIX))
+
+
+def edited_version(path) -> Optional[Path]:
+    """The edited version of a screen figure, if one was saved (with its recipe)."""
+    e = edited_path(path).with_suffix(".png")
+    return e if e.exists() and e.with_name(e.stem + RECIPE_SUFFIX).exists() else None
+
+
+def reapply(root, notes: Optional[list] = None) -> list[Path]:
+    """Every saved edit under ``root`` drawn again from its kept figure (after its stage ran
+    again with new numbers): the same edits on the new figure. A recipe that no longer fits
+    (a series that is gone) is reported in ``notes`` and left as it was."""
+    out = []
+    for js in recipes(root):
+        try:
+            rec = json.loads(js.read_text(encoding="utf-8"))
+            src = (js.parent / rec.get("source", "")).resolve()
+            out += edit(src, rec, out=js.with_name(js.name[:-len(RECIPE_SUFFIX)] + ".png"),
+                        notes=notes)
+        except Exception as err:                              # noqa: BLE001
+            if notes is not None:
+                notes.append(f"{js.name}: not applied ({err})")
+    return out
+
+
 def main(argv=None) -> int:
-    """python -m tarang.figures restyle <folder> --style paper|custom|slides|screen
-    [--widths ONE TWO] [--formats png pdf] [--dpi N]: redraw every figure kept under a design
-    folder (or any folder) in another style, from the same data, without a simulation."""
+    """python -m tarang.figures restyle <folder> --style paper [slides ...] [--widths ONE TWO]
+    [--formats png pdf] [--dpi N]: redraw every figure kept under a design folder (or any
+    folder) in other styles, from the same data, without a simulation.
+    python -m tarang.figures edit <kept figure> --recipe <name>_edit.json [--style paper]:
+    redraw one figure with a recipe of edits (figures_edited/).
+    python -m tarang.figures reapply <folder>: every saved edit again, after a stage ran
+    again."""
     import argparse
     ap = argparse.ArgumentParser(prog="python -m tarang.figures", description=main.__doc__)
     sub = ap.add_subparsers(dest="cmd", required=True)
     r = sub.add_parser("restyle", help="redraw kept figures in another style")
     r.add_argument("folder", type=Path)
-    r.add_argument("--style", required=True, choices=STYLES)
+    r.add_argument("--style", required=True, nargs="+", choices=STYLES,
+                   help="one or more styles, each into its own folder")
     r.add_argument("--widths", nargs=2, type=float, metavar=("ONE", "TWO"),
                    help="custom style: one-column and wide figure widths, inches")
     r.add_argument("--formats", nargs="+", choices=FORMATS)
     r.add_argument("--dpi", type=int)
+    e = sub.add_parser("edit", help="redraw one kept figure with a recipe of edits")
+    e.add_argument("figure", type=Path, help="the kept figure (<name>_fig.pickle) or its png")
+    e.add_argument("--recipe", type=Path, required=True, help="<name>_edit.json")
+    e.add_argument("--style", choices=STYLES, help="the base style (overrides the recipe's)")
+    e.add_argument("--out", type=Path, help="png to write (default: figures_edited/<name>.png)")
+    ra = sub.add_parser("reapply", help="apply every saved edit under a folder again")
+    ra.add_argument("folder", type=Path)
     a = ap.parse_args(argv)
     import matplotlib
     matplotlib.use("Agg")
+    if a.cmd == "edit":
+        rec = json.loads(a.recipe.read_text(encoding="utf-8"))
+        if a.style:
+            rec["base_style"] = a.style
+        try:
+            files = edit(a.figure, rec, out=a.out)
+        except RecipeError as err:
+            print(f"Not edited: {err}")
+            return 1
+        print("Edited: " + ", ".join(str(f) for f in files))
+        return 0
+    if a.cmd == "reapply":
+        notes: list = []
+        files = reapply(a.folder, notes=notes)
+        for m in notes:
+            print("  " + m)
+        n = len(recipes(a.folder))
+        print(f"{n - len(notes)} of {n} edited figures drawn again from their kept figures")
+        return 0 if not notes else 1
     folder = a.folder
     formats, dpi, widths = a.formats, a.dpi, a.widths
     toml = folder / "design.toml"
@@ -971,11 +1669,14 @@ def main(argv=None) -> int:
               "(run the stages again, locally, to keep theirs).")
         return 1
     notes: list = []
-    out = restyle(folder, a.style, formats=formats, dpi=dpi, widths=widths, notes=notes)
+    styles = list(dict.fromkeys(a.style))
+    out = restyle(folder, styles if len(styles) > 1 else styles[0], formats=formats, dpi=dpi,
+                  widths=widths, notes=notes)
     for m in notes:
         print("  " + m)
     where = sorted({str(p.parent) for p in out})
-    print(f"{len(out)} of {n} figures redrawn in the {a.style} style -> "
+    print(f"{len(out)} of {n * len(styles)} figures redrawn in the {', '.join(styles)} "
+          f"style{'s' if len(styles) > 1 else ''} -> "
           + (where[0] + (f" (and {len(where) - 1} more folders)" if len(where) > 1 else "")
              if where else "nothing written"))
     return 0 if out else 1
