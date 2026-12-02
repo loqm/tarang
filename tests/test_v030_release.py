@@ -11,13 +11,16 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "validation" / "literature"))
 
 
-def test_the_version_is_0_3_0_everywhere():
+def test_the_version_is_the_same_everywhere():
     import tarang
-    assert tarang.__version__ == "0.3.0"
+    v = tarang.__version__
+    assert re.fullmatch(r"0\.3\.\d+", v)
     cff = (ROOT / "CITATION.cff").read_text(encoding="utf-8")
-    assert re.search(r"^version: 0\.3\.0$", cff, re.M)
+    assert re.search(rf"^version: {re.escape(v)}$", cff, re.M)
     log = (ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
-    assert "## [0.3.0] - " in log and "[0.3.0]: https://github.com/loqm/tarang/compare/v0.2.0...v0.3.0" in log
+    assert f"## [{v}] - " in log and f"[{v}]: https://github.com/loqm/tarang/compare/v" in log
+    assert f"[Unreleased]: https://github.com/loqm/tarang/compare/v{v}...HEAD" in log
+    assert "[0.3.0]: https://github.com/loqm/tarang/compare/v0.2.0...v0.3.0" in log
     assert "elivery" not in log.split("## [0.2.0]")[0]          # no working-step labels
 
 
