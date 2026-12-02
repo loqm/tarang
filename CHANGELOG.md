@@ -7,7 +7,17 @@ breaking changes; they are announced here first).
 
 ## [Unreleased]
 
-### Added (delivery 3: figure styles at once, and the plot editor)
+## [0.3.0] - 2026-12-02
+
+TARANG v0.3.0: γ in the convention its n₂ was measured with, uniaxial crystals (LiNbO₃,
+AlN, 4H-SiC, sapphire) with the optic axis along a chip axis, more materials and fibre
+presets, Damascene waveguides, a literature validation of TARANG for any material at paper
+settings, figures drawn in several styles at once, and a plot editor. The pump mode is now
+followed across the band, and Tidy3D is limited to 2.12. Existing designs keep their stage
+keys and figures; the layout, device and report stages run again for the new γ (local,
+free).
+
+### Added
 - **Several figure styles at once:** `[run] figure_styles` (a list: `screen`, `paper`,
   `custom`, `slides`).
   - New designs draw screen and paper.
@@ -41,16 +51,6 @@ breaking changes; they are announced here first).
     read says so, with both versions, and says to rerun its stage.
 - **The report uses an edited figure** wherever one was saved, with "(edited: see
   `figures_edited/<name>_edit.json`)" under it.
-
-### Changed (delivery 3)
-- **`[run] figure_style` (one style) is kept only for design files from before v0.3.0.**
-  Such a file is read as that style beside the screen figure (`"paper"` -> screen and
-  paper; `"screen"` -> screen only), and saving it again writes the same list, so older
-  designs draw exactly what they did. Figure settings are in no stage key.
-- **With styles ticked, the screen figure's numbers** (`_data.csv`, `_meta.json`) are
-  written beside it too, not only in the styled folders.
-
-### Added (delivery 2: crystals)
 - **Uniaxial crystals with the optic axis along a chip axis**: LiNbO₃ (Zelmon 1997), AlN
   (Pastrňák 1966), 4H-SiC (Wang 2013) and sapphire (Malitson 1972), each with its ordinary
   and extraordinary table (`media.json`: `{"o": ..., "e": ...}`), built as a diagonal
@@ -71,60 +71,6 @@ breaking changes; they are announced here first).
   measured GVD of TE00 and TM00 at two widths); new kind `gvd` (β₂ of a straight waveguide:
   agrees within 20 % or the paper's stated scatter); rows take `crystal_cut`,
   `propagation` and `sidewall_deg`.
-
-### Changed (delivery 2)
-- One index helper (`medium_helper.index_of`) for mesh sizes, mode-search targets and
-  cutoffs: for a crystal its largest axis; for every other medium exactly the value used
-  before.
-
-### Fixed (delivery 2)
-- **Tidy3D limited to 2.12** (`tidy3d>=2.12,<2.13`, was `<3`). Tidy3D 2.13.0 needs the
-  separate `tidy3d-extras` package for a local mode solve with a bend radius. Without it,
-  every bend and ring check fails ("requires 'tidy3d-extras'"), and a fresh install picked
-  2.13. Plain 2.12.2 solves bends locally.
-- **The pump mode is followed across the band, not re-picked at each wavelength.** Both
-  the point solver (`dispersion_mapping.core`) and the broadband solver picked the
-  highest-index TE- or TM-like mode separately at every wavelength. Where TM00 hybridises
-  with TE10 and the TE fraction crosses 0.5 inside the band, that pick jumps between the two
-  branches, and the jump becomes a spike in the dispersion. x-cut LiNbO₃ along z, 1.85 ×
-  0.6 µm, gave β₂ = 1.3 × 10⁵ fs²/mm. Now:
-  - TE00 and TM00 are identified at the pump. TM00 is the highest mode other than TE00
-    with a TE fraction below 0.6, so at a TM00–TE10 mixture it is the upper branch, on both
-    snapping sides.
-  - Each mode is then followed. The point solver uses Tidy3D's field-overlap tracking
-    (`ModeSortSpec(track_freq="central")`). The broadband solver solves in chunks, so it
-    follows the curve's continuation together with the TE fraction (`follow_pump`). A
-    crossing of two pure modes keeps the pump polarisation.
-  - Pure modes give exactly the old curves.
-  - The record keeps how hybrid each pump mode is (`mix_TE0`, `mix_TM0`: 0 pure, 0.5 an
-    even mixture). The literature comparison marks a row whose pump mode is hybrid
-    (`hybrid`, `pump_mix`).
-
-Delivery 1 of v0.3.0: the nonlinear coefficient in the convention its n₂ was measured with,
-more materials, fibre presets for the MFD, Damascene waveguides and a literature comparison
-for any material.
-
-### Changed
-- **γ in the n₂ source's convention** (`[assumptions] gamma_model = "source"`, the new
-  default; `tarang/design/gamma.py`). A published n₂ is γ_measured × A_eff / k₀ for the area
-  its authors used, so it gives back the measured γ only with that area. The registry now
-  records each n₂'s area convention (`n2_convention`: transverse, all-field, vectorial or
-  bulk), whether the source states it (`n2_convention_basis`), and the waveguide where its γ
-  was measured when the source gives one (`n2_calibration`). The default γ is
-  2π n₂ / (λ A_eff) with that area (transverse |E_t|² for every waveguide-measured n₂ in the
-  registry: stated for GaP, assumed and so marked for Si₃N₄, Ta₂O₅ and AlGaAs). The
-  v0.2.0 vectorial γ (`gamma_model = "vectorial"`) and the core-only form (`"core"`) are
-  written beside it in `lle/lle_inputs.json` (`gamma_models`) and the report, with their
-  spread as the model uncertainty; for GaP the vectorial value is also recalibrated to
-  Wilson et al.'s measured γ. Why: with a waveguide-measured n₂ the vectorial overlap counts
-  the high-index enhancement twice (GaP: measured 240 ± 60 /(W·m); source convention 229,
-  vectorial 395). The layout, device and report stages run again (local, free); no other
-  stage key changes. `[assumptions] n2_convention` gives your own n₂'s convention.
-- **The fibre MFD's source** in the assumptions table: a grating MFD other than SMF-28's
-  10.4 µm was labelled with SMF-28's datasheet; it now reads "your value (design.toml)", or
-  the datasheet of the fibre you picked.
-
-### Added
 - **Fibre presets** (`tarang/design/fibres.py`; `[grating] fiber`, `[edge] fiber`): SMF-28
   Ultra, 780HP, PM780-HP, HI 1060 and 1060XP with their datasheet MFD and tolerance. Picking
   one in the grating or edge step fills in its MFD for the design wavelength (editable),
@@ -150,8 +96,74 @@ for any material.
   for GaP (Wilson 2020), AlGaAs (Chang 2020) and Ta₂O₅ (Zhang 2026, Black 2021) join the
   Si₃N₄ ones; Liu 2018 device A is now solved as a Damascene waveguide, not bracketed.
   Dispersive-wave rows use 60 wavelengths (`--dw-points`) and save the n_eff curve.
+- **Literature comparison progress and provenance**
+  (`validation/literature/compare.py`). A time-stamped line as each row, option and solve
+  starts and ends, with its duration and a rough estimate of the time left. The broadband
+  solves of the dispersive-wave rows report each chunk (`broadband.solve_profile(...,
+  progress=)`). Each saved row records what produced it (`run`: TARANG version and commit,
+  Tidy3D, Python, machine, mesh, dispersive-wave wavelengths, start and end time).
+- **Literature comparison in parallel** (`compare.py --workers N`): a row's options, or for
+  a row with one option the solves of its uncertainty band, run in N processes at once, with
+  the same results as one process (default 1; about 4 GB each at 70 steps). A worker killed
+  for lack of memory makes that row run again with one process, and the run goes on.
+- **Literature validation at paper settings:** all 19 rows of `validation/literature/`
+  computed at 70 steps per wavelength on this release: 13 of 19 agree or are consistent with
+  the values the papers state (isotropic platforms 11 of 14, uniaxial crystals 2 of 5). The
+  table, the parity figure and notes on each row that disagrees are in
+  `validation/literature/README.md`; the results and their provenance in
+  `validation/literature/v0.3.0/`.
+
+### Changed
+- **`[run] figure_style` (one style) is kept only for design files from before v0.3.0.**
+  Such a file is read as that style beside the screen figure (`"paper"` -> screen and
+  paper; `"screen"` -> screen only), and saving it again writes the same list, so older
+  designs draw exactly what they did. Figure settings are in no stage key.
+- **With styles ticked, the screen figure's numbers** (`_data.csv`, `_meta.json`) are
+  written beside it too, not only in the styled folders.
+- One index helper (`medium_helper.index_of`) for mesh sizes, mode-search targets and
+  cutoffs: for a crystal its largest axis; for every other medium exactly the value used
+  before.
+- **γ in the n₂ source's convention** (`[assumptions] gamma_model = "source"`, the new
+  default; `tarang/design/gamma.py`). A published n₂ is γ_measured × A_eff / k₀ for the area
+  its authors used, so it gives back the measured γ only with that area. The registry now
+  records each n₂'s area convention (`n2_convention`: transverse, all-field, vectorial or
+  bulk), whether the source states it (`n2_convention_basis`), and the waveguide where its γ
+  was measured when the source gives one (`n2_calibration`). The default γ is
+  2π n₂ / (λ A_eff) with that area (transverse |E_t|² for every waveguide-measured n₂ in the
+  registry: stated for GaP, assumed and so marked for Si₃N₄, Ta₂O₅ and AlGaAs). The
+  v0.2.0 vectorial γ (`gamma_model = "vectorial"`) and the core-only form (`"core"`) are
+  written beside it in `lle/lle_inputs.json` (`gamma_models`) and the report, with their
+  spread as the model uncertainty; for GaP the vectorial value is also recalibrated to
+  Wilson et al.'s measured γ. Why: with a waveguide-measured n₂ the vectorial overlap counts
+  the high-index enhancement twice (GaP: measured 240 ± 60 /(W·m); source convention 229,
+  vectorial 395). The layout, device and report stages run again (local, free); no other
+  stage key changes. `[assumptions] n2_convention` gives your own n₂'s convention.
+- **The fibre MFD's source** in the assumptions table: a grating MFD other than SMF-28's
+  10.4 µm was labelled with SMF-28's datasheet; it now reads "your value (design.toml)", or
+  the datasheet of the fibre you picked.
 
 ### Fixed
+- **Tidy3D limited to 2.12** (`tidy3d>=2.12,<2.13`, was `<3`). Tidy3D 2.13.0 needs the
+  separate `tidy3d-extras` package for a local mode solve with a bend radius. Without it,
+  every bend and ring check fails ("requires 'tidy3d-extras'"), and a fresh install picked
+  2.13. Plain 2.12.2 solves bends locally.
+- **The pump mode is followed across the band, not re-picked at each wavelength.** Both
+  the point solver (`dispersion_mapping.core`) and the broadband solver picked the
+  highest-index TE- or TM-like mode separately at every wavelength. Where TM00 hybridises
+  with TE10 and the TE fraction crosses 0.5 inside the band, that pick jumps between the two
+  branches, and the jump becomes a spike in the dispersion. x-cut LiNbO₃ along z, 1.85 ×
+  0.6 µm, gave β₂ = 1.3 × 10⁵ fs²/mm. Now:
+  - TE00 and TM00 are identified at the pump. TM00 is the highest mode other than TE00
+    with a TE fraction below 0.6, so at a TM00–TE10 mixture it is the upper branch, on both
+    snapping sides.
+  - Each mode is then followed. The point solver uses Tidy3D's field-overlap tracking
+    (`ModeSortSpec(track_freq="central")`). The broadband solver solves in chunks, so it
+    follows the curve's continuation together with the TE fraction (`follow_pump`). A
+    crossing of two pure modes keeps the pump polarisation.
+  - Pure modes give exactly the old curves.
+  - The record keeps how hybrid each pump mode is (`mix_TE0`, `mix_TM0`: 0 pure, 0.5 an
+    even mixture). The literature comparison marks a row whose pump mode is hybrid
+    (`hybrid`, `pump_mix`).
 - **Broadband solves no longer grow in memory with the number of wavelengths**
   (`broadband.solve_profile(..., chunk=6)`): the wavelengths are solved a few at a time and
   only n_eff, the TE fraction and the area are kept, so a bent-ring band of 60 wavelengths
@@ -1408,7 +1420,8 @@ Cached results from before v0.1.0 are reused automatically when the stored simul
 matches the new one exactly; otherwise TARANG explains what differs and runs again. Old
 result folders are never modified or deleted.
 
-[Unreleased]: https://github.com/loqm/tarang/compare/v0.2.0...HEAD
+[Unreleased]: https://github.com/loqm/tarang/compare/v0.3.0...HEAD
+[0.3.0]: https://github.com/loqm/tarang/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/loqm/tarang/compare/v0.1.5...v0.2.0
 [0.1.5]: https://github.com/loqm/tarang/compare/v0.1.3...v0.1.5
 [0.1.3]: https://github.com/loqm/tarang/compare/v0.1.2...v0.1.3

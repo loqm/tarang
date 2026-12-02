@@ -114,6 +114,7 @@ Settle a geometry in the blue stages before running orange ones.
 | GUI | Run, stop and inspect designs in the browser; a (?) on every box, each figure with what it shows and why, a Help view with a glossary and every cited paper | `python -m tarang.gui` (or `tarang-gui`) |
 | Figure styles | Every figure with its numbers (CSV, JSON), drawn for the screen, an IEEE paper, your journal's widths and slides at once; redrawn later in any style without a simulation | `run.figure_styles`; `python -m tarang.figures restyle` |
 | Plot editor | Colours, limits, series shown, labels and size of any figure, with a live preview; saved with a recipe, re-applied after a rerun; the report uses the edited figure | GUI: **Edit a figure**; `python -m tarang.figures edit` |
+| Validation | TARANG against 19 published devices and simulations (Si₃N₄, GaP, AlGaAs, Ta₂O₅, AlN, LiNbO₃): D₂, GVD, n_g, A_eff, γ and dispersive waves, each compared within the paper's own uncertainty; at paper settings for v0.3.0, 13 of 19 agree or are consistent, and each that does not is explained | `validation/literature/` ([README](validation/literature/README.md)) |
 
 ---
 
@@ -616,6 +617,9 @@ Details: [USER_GUIDE, Figures for a paper](docs/USER_GUIDE.md).
   and Python versions; the report and the benchmark pack do too.
 - **A benchmark pack** (`benchmark_pack/`) holds what another solver needs to repeat every
   number, with a table to fill in.
+- **Checked against the literature.** v0.3.0 was compared with 19 published devices and
+  simulations at paper settings; the results, the table and what produced them are kept
+  with the release ([validation/literature/](validation/literature/README.md)).
 - **Tests on every change.** Linux and Windows, Python 3.11–3.13, a lint check, and a build
   of the package installed into a clean environment ([tests/README.md](tests/README.md)).
 

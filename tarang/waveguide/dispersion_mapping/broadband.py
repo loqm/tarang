@@ -162,7 +162,7 @@ def _core_share(data, m: int, fi: int, H: float, W: float):
 
 
 def solve_profile(H, W, wl_min, wl_max, nwl, steps, bend_radius, num_modes=10, mat=None,
-                  pump=None, mode="TE00", chunk=CHUNK):
+                  pump=None, mode="TE00", chunk=CHUNK, progress=None):
     """n_eff(λ) of the fundamental mode of polarisation ``mode`` (TE00 or TM00), with its
     effective area: identified at the pump and followed across the band (see follow_pump).
 
@@ -174,7 +174,8 @@ def solve_profile(H, W, wl_min, wl_max, nwl, steps, bend_radius, num_modes=10, m
 
     The wavelengths are solved ``chunk`` at a time and only n_eff, the TE fraction and the
     area are kept, so the peak memory is set by the mesh and not by ``nwl`` (each wavelength
-    is its own eigenproblem: the result does not depend on the chunk)."""
+    is its own eigenproblem: the result does not depend on the chunk). ``progress``, if given,
+    is called as progress(chunks done, chunks in all) after each chunk, for long solves."""
     te = mode.upper().startswith("TE")
     P = "TE0" if te else "TM0"
     mat = dict(mat or {})
@@ -197,7 +198,9 @@ def solve_profile(H, W, wl_min, wl_max, nwl, steps, bend_radius, num_modes=10, m
 
     i0 = int(np.argmin(np.abs(wls - pump)))
 
-    def once(offset):
+    done = [0]
+
+    def once(offset, n_sides=1):
         sim = sc.build_sim(H, W, wl0=(wl_min + wl_max) / 2, steps=steps,
                            margin_y=(3.0 if bend_radius else 2.0), band=(wl_min, wl_max),
                            snap_offset=offset, **mat)
@@ -212,12 +215,16 @@ def solve_profile(H, W, wl_min, wl_max, nwl, steps, bend_radius, num_modes=10, m
                                sc._te_frac(data, m, fi), _core_share(data, m, fi, H, W),
                                _aeff(data, m, fi)) for m in range(num_modes)])
             del data
+            done[0] += 1
+            if progress is not None:          # (chunks done, chunks in all): for long solves
+                progress(done[0], n_sides * -(-nwl // step))
         pick = follow_pump(table, i0, te)
         return tuple([None if c is None else c[k] for c in pick] for k in (0, 1, 3, 2))
 
     # two-sided snapping: the mean of the lines just inside and just outside the core's
     # faces, wavelength by wavelength (see snapping.snap_offsets)
-    runs = [once(o) for o in snap_offsets(snap, sides)]
+    offsets = list(snap_offsets(snap, sides))
+    runs = [once(o, len(offsets)) for o in offsets]
 
     def avg(vals):
         vals = [v for v in vals if v is not None]
