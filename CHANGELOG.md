@@ -7,6 +7,23 @@ breaking changes; they are announced here first).
 
 ## [Unreleased]
 
+## [0.3.1] - 2026-12-02
+
+A test fix. No code, result, stage key or figure changes.
+
+### Changed
+- **The plot editor's empty-recipe test no longer compares files byte for byte.** It
+  failed in some CI runs and not others on Python 3.13 (Windows and Ubuntu), and on a
+  Windows laptop: matplotlib's tight crop of the same figure can come out a few pixels
+  wider or taller from one save to the next in a process that has drawn other figures
+  before. The test now checks that an edit with an empty recipe gives the base style's
+  image to within its crop (`test_an_empty_recipe_gives_the_base_style`).
+
+### Known issue
+- **A figure's crop can differ by a few pixels between saves of the same figure.** Only the
+  white margin around a figure changes; what is drawn, and every number, stays the same. The
+  cause lies in how matplotlib measures text for the tight crop; it will be fixed once found.
+
 ## [0.3.0] - 2026-12-02
 
 TARANG v0.3.0: γ in the convention its n₂ was measured with, uniaxial crystals (LiNbO₃,
@@ -1420,7 +1437,8 @@ Cached results from before v0.1.0 are reused automatically when the stored simul
 matches the new one exactly; otherwise TARANG explains what differs and runs again. Old
 result folders are never modified or deleted.
 
-[Unreleased]: https://github.com/loqm/tarang/compare/v0.3.0...HEAD
+[Unreleased]: https://github.com/loqm/tarang/compare/v0.3.1...HEAD
+[0.3.1]: https://github.com/loqm/tarang/compare/v0.3.0...v0.3.1
 [0.3.0]: https://github.com/loqm/tarang/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/loqm/tarang/compare/v0.1.5...v0.2.0
 [0.1.5]: https://github.com/loqm/tarang/compare/v0.1.3...v0.1.5
